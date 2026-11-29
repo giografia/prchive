@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAppData } from "../context/useAppData";
 import { useRestTimer } from "../hooks/useRestTimer";
 import RestBar from "./RestBar";
 import RestSettings from "./RestSettings";
 import { useGrid } from "../hooks/useGrid";
+import { clearDraft, loadDraft, saveDraft } from "../data/logDraft";
 import {
   displayToKg,
   getPreviousSets,
@@ -103,9 +104,15 @@ export default function LogForm({ day, onFinished }) {
   const gridRef = useRef(null);
   useGrid(gridRef, day);
 
-  const [sets, setSets] = useState(() =>
-    Object.fromEntries(
+  const [sets, setSets] = useState(() => {
+    const saved = loadDraft(day, todayISO());
+    return Object.fromEntries(
       exerciseIds.map((id) => {
+        const rows = saved?.[id];
+        const fits =
+          rows?.length > 0 &&
+          rows.every((r) => Boolean(r.left) === !!unilateralById[id]);
+        if (fits) return [id, rows];
         const count =
           getPreviousSets(sessions, id).filter((s) => !s.warmup).length ||
           DEFAULT_ROWS;
@@ -114,8 +121,12 @@ export default function LogForm({ day, onFinished }) {
           Array.from({ length: count }, () => emptySet(unilateralById[id])),
         ];
       }),
-    ),
-  );
+    );
+  });
+
+  useEffect(() => {
+    saveDraft(day, todayISO(), sets);
+  }, [day, sets]);
 
   function updateSet(id, index, field, value, side = null) {
     const unitPatch = field === "weight" ? { weightUnit: unit } : {};
@@ -172,6 +183,7 @@ export default function LogForm({ day, onFinished }) {
     if (entries.length === 0) return;
     rest.skip();
     addSession({ date: todayISO(), weekday: day, entries });
+    clearDraft(day);
     onFinished();
   }
 
