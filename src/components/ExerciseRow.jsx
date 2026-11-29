@@ -7,9 +7,11 @@ export default function ExerciseRow({
   isFirst,
   isLast,
   unilateral,
+  bodyweight,
   onMove,
   onRename,
   onToggleUnilateral,
+  onToggleBodyweight,
   onRemove,
 }) {
   const [editing, setEditing] = useState(false);
@@ -105,6 +107,14 @@ export default function ExerciseRow({
             onChange={(e) => onToggleUnilateral(e.target.checked)}
           />
           Unilateral
+        </label>
+        <label className="day-editor__uni">
+          <input
+            type="checkbox"
+            checked={bodyweight}
+            onChange={(e) => onToggleBodyweight(e.target.checked)}
+          />
+          BW
         </label>
         <button
           type="button"

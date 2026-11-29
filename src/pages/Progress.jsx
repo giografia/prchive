@@ -66,6 +66,7 @@ export default function Progress() {
         ids: [],
         linkId: null,
         unilateral: false,
+        bodyweight: false,
         active: false,
       };
       byKey.set(key, group);
@@ -77,6 +78,7 @@ export default function Progress() {
       group.active = true;
       group.linkId ??= ex.id;
       group.unilateral = group.unilateral || !!ex.unilateral;
+      group.bodyweight = group.bodyweight || !!ex.bodyweight;
     }
   }
 
@@ -102,6 +104,7 @@ export default function Progress() {
       )
     : [];
   const sided = sidedPoints.length > 0;
+  const bw = !!selected?.bodyweight;
 
   const data = sided
     ? sidedPoints.map((p) => ({
@@ -115,11 +118,22 @@ export default function Progress() {
     : history.map((h) => ({
         label: shortDate(h.date),
         fullDate: longDate(h.date),
-        weight: kgToDisplay(h.kg, unit),
+        weight: bw ? h.reps : kgToDisplay(h.kg, unit),
         reps: h.reps,
+        extra: kgToDisplay(h.kg, unit),
       }));
-  const fmt = (set) => `${kgToDisplay(set.kg, unit)} ${unit} × ${set.reps}`;
-  const change = stats ? kgToDisplay(stats.changeKg, unit) : 0;
+
+  const fmt = (set) =>
+    bw
+      ? set.kg > 0
+        ? `+${kgToDisplay(set.kg, unit)} ${unit} × ${set.reps}`
+        : `${set.reps} reps`
+      : `${kgToDisplay(set.kg, unit)} ${unit} × ${set.reps}`;
+  const change = !stats
+    ? 0
+    : bw
+      ? stats.current.reps - stats.first.reps
+      : kgToDisplay(stats.changeKg, unit);
 
   return (
     <section className="progress">
@@ -166,7 +180,7 @@ export default function Progress() {
               value={
                 stats.sessionCount < 2
                   ? "-"
-                  : `${change > 0 ? "+" : ""}${change} ${unit}`
+                  : `${change > 0 ? "+" : ""}${change} ${bw ? "reps" : unit}`
               }
               note="since first session"
               tone={change > 0 ? "positive" : undefined}
@@ -178,7 +192,12 @@ export default function Progress() {
             />
           </div>
 
-          <StrengthChart data={data} unit={unit} sided={sided} />
+          <StrengthChart
+            data={data}
+            unit={unit}
+            sided={sided}
+            bodyweight={bw}
+          />
 
           {stats.sessionCount < 2 && (
             <p className="progress__hint">

@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAppData } from "../context/useAppData";
 import { useRestTimer } from "../hooks/useRestTimer";
 import RestBar from "./RestBar";
 import RestSettings from "./RestSettings";
+import { useGrid } from "../hooks/useGrid";
+import { clearDraft, loadDraft, saveDraft } from "../data/logDraft";
 import {
   displayToKg,
   getPreviousSets,
@@ -23,10 +25,13 @@ const emptySide = () => ({
 });
 
 const emptySet = (unilateral) =>
-  unilateral ? { left: emptySide(), right: emptySide() } : emptySide();
+  unilateral
+    ? { left: emptySide(), right: emptySide(), warmup: false }
+    : { ...emptySide(), warmup: false };
 
-const isFilled = (side) =>
-  parseFloat(side.weight) > 0 && parseInt(side.reps, 10) > 0;
+// A BW exercise only needs reps; the weight box is optional extra weight.
+const isFilled = (side, bw = false) =>
+  parseInt(side.reps, 10) > 0 && (bw || parseFloat(side.weight) > 0);
 
 const isSided = (s) => Boolean(s && (s.left || s.right));
 
@@ -38,7 +43,7 @@ function shownWeight(set, unit) {
 }
 
 // Text for the "Previous" column. Works for old flat sets and new sided sets.
-function prevText(prev, side, unit) {
+function prevText(prev, side, unit, bw = false) {
   if (!prev) return "—";
   let p;
   if (side) {
@@ -47,36 +52,52 @@ function prevText(prev, side, unit) {
   } else {
     p = isSided(prev) ? (prev.left ?? prev.right) : prev;
   }
-  return p ? `${kgToDisplay(p.kg, unit)} × ${p.reps}` : "—";
+  if (!p) return "—";
+  if (bw) {
+    return p.kg > 0
+      ? `BW+${kgToDisplay(p.kg, unit)} × ${p.reps}`
+      : `BW × ${p.reps}`;
+  }
+  return `${kgToDisplay(p.kg, unit)} × ${p.reps}`;
 }
 
-function toSaved(side) {
-  const w = parseFloat(side.weight);
+function toSaved(side, bw = false) {
+  const w = parseFloat(side.weight) || 0;
   const reps = parseInt(side.reps, 10);
-  if (!(w > 0 && reps > 0)) return null;
+  if (!(reps > 0) || (!bw && !(w > 0))) return null;
   return {
-    kg: Math.round(displayToKg(w, side.weightUnit) * 100) / 100,
+    kg: w > 0 ? Math.round(displayToKg(w, side.weightUnit) * 100) / 100 : 0,
     reps,
   };
 }
 
-function buildEntries(exerciseIds, sets, unilateralById) {
+function buildEntries(exerciseIds, sets, unilateralById, bodyweightById) {
   return exerciseIds
     .map((exerciseId) => ({
       exerciseId,
       sets: sets[exerciseId]
         .map((set) => {
+          const warm = set.warmup ? { warmup: true } : {};
           if (unilateralById[exerciseId]) {
             const left = toSaved(set.left);
             const right = toSaved(set.right);
             if (!left && !right) return null;
-            return { ...(left && { left }), ...(right && { right }) };
+            return { ...(left && { left }), ...(right && { right }), ...warm };
           }
-          return toSaved(set);
+          const saved = toSaved(set, !!bodyweightById[exerciseId]);
+          return saved && { ...saved, ...warm };
         })
         .filter(Boolean),
     }))
     .filter((entry) => entry.sets.length > 0);
+}
+
+// Matches a row with the same kind of set from last time
+// (warmup with warmup, working set with working set).
+function prevFor(previous, rows, i) {
+  const warm = !!rows[i].warmup;
+  const k = rows.slice(0, i).filter((r) => !!r.warmup === warm).length;
+  return previous.filter((p) => !!p.warmup === warm)[k];
 }
 
 export default function LogForm({ day, onFinished }) {
@@ -86,19 +107,36 @@ export default function LogForm({ day, onFinished }) {
   const unilateralById = Object.fromEntries(
     exercises.map((ex) => [ex.id, !!ex.unilateral]),
   );
+  const bodyweightById = Object.fromEntries(
+    exercises.map((ex) => [ex.id, !!ex.bodyweight]),
+  );
   const rest = useRestTimer();
+  const gridRef = useRef(null);
+  useGrid(gridRef, day);
 
-  const [sets, setSets] = useState(() =>
-    Object.fromEntries(
+  const [sets, setSets] = useState(() => {
+    const saved = loadDraft(day, todayISO());
+    return Object.fromEntries(
       exerciseIds.map((id) => {
-        const count = getPreviousSets(sessions, id).length || DEFAULT_ROWS;
+        const rows = saved?.[id];
+        const fits =
+          rows?.length > 0 &&
+          rows.every((r) => Boolean(r.left) === !!unilateralById[id]);
+        if (fits) return [id, rows];
+        const count =
+          getPreviousSets(sessions, id).filter((s) => !s.warmup).length ||
+          DEFAULT_ROWS;
         return [
           id,
           Array.from({ length: count }, () => emptySet(unilateralById[id])),
         ];
       }),
-    ),
-  );
+    );
+  });
+
+  useEffect(() => {
+    saveDraft(day, todayISO(), sets);
+  }, [day, sets]);
 
   function updateSet(id, index, field, value, side = null) {
     const unitPatch = field === "weight" ? { weightUnit: unit } : {};
@@ -127,6 +165,15 @@ export default function LogForm({ day, onFinished }) {
       [id]: [...prev[id], emptySet(unilateralById[id])],
     }));
   }
+  function addWarmup(id) {
+    setSets((prev) => {
+      const rows = prev[id];
+      let at = 0;
+      while (at < rows.length && rows[at].warmup) at++;
+      const row = { ...emptySet(unilateralById[id]), warmup: true };
+      return { ...prev, [id]: [...rows.slice(0, at), row, ...rows.slice(at)] };
+    });
+  }
   function removeSet(id, index) {
     setSets((prev) => ({
       ...prev,
@@ -138,14 +185,20 @@ export default function LogForm({ day, onFinished }) {
     const target = side ? set[side] : set;
     const wasDone = target.done;
     updateSet(id, index, "done", !wasDone, side);
-    if (!wasDone) rest.start();
+    if (!wasDone && !set.warmup) rest.start();
   }
-  const entries = buildEntries(exerciseIds, sets, unilateralById);
+  const entries = buildEntries(
+    exerciseIds,
+    sets,
+    unilateralById,
+    bodyweightById,
+  );
 
   function finish() {
     if (entries.length === 0) return;
     rest.skip();
     addSession({ date: todayISO(), weekday: day, entries });
+    clearDraft(day);
     onFinished();
   }
 
@@ -158,6 +211,7 @@ export default function LogForm({ day, onFinished }) {
           type="text"
           inputMode="decimal"
           autoComplete="off"
+          placeholder={bodyweightById[id] ? "BW" : undefined}
           value={shownWeight(target, unit)}
           onChange={(e) => {
             const v = e.target.value.replace(",", ".");
@@ -188,7 +242,7 @@ export default function LogForm({ day, onFinished }) {
           "log-form__check" + (target.done ? " log-form__check--done" : "")
         }
         onClick={() => toggleDone(id, i, side)}
-        disabled={!target.done && !isFilled(target)}
+        disabled={!target.done && !isFilled(target, bodyweightById[id])}
         aria-pressed={target.done}
         aria-label={`${label} done, start rest timer`}
       >
@@ -197,8 +251,16 @@ export default function LogForm({ day, onFinished }) {
     );
   }
 
+  function renderNum(id, i, set) {
+    if (set.warmup) {
+      return <span className="log-form__num log-form__num--warmup">W</span>;
+    }
+    const number = sets[id].slice(0, i).filter((s) => !s.warmup).length + 1;
+    return <span className="log-form__num">{number}</span>;
+  }
+
   function renderRemove(id, i) {
-    return sets[id].length > 2 ? (
+    return sets[id].length > 2 || sets[id][i].warmup ? (
       <button
         type="button"
         className="log-form__remove"
@@ -228,87 +290,118 @@ export default function LogForm({ day, onFinished }) {
     >
       <RestSettings seconds={rest.seconds} onChange={rest.changeSeconds} />
 
-      {exerciseIds.map((id) => {
-        const previous = getPreviousSets(sessions, id);
-        const uni = unilateralById[id];
-        return (
-          <section key={id} className="log-form__exercise">
-            <h2 className="log-form__name">
-              {nameById[id] ?? "Unknown exercise"}
-            </h2>
+      <div className="log-form__cards" ref={gridRef}>
+        {exerciseIds.map((id) => {
+          const previous = getPreviousSets(sessions, id);
+          const uni = unilateralById[id];
+          const bw = !!bodyweightById[id];
+          return (
+            <section key={id} className="log-form__exercise">
+              <h2 className="log-form__name">
+                {nameById[id] ?? "Unknown exercise"}
+              </h2>
 
-            <div
-              className={
-                "log-form__row log-form__row--head" +
-                (uni ? " log-form__row--sided" : "")
-              }
-            >
-              <span>Set</span>
-              {uni && <span>Side</span>}
-              <span>Previous</span>
-              <span>Weight ({unit})</span>
-              <span>Reps</span>
-              <span />
-              <span />
-            </div>
+              <div
+                className={
+                  "log-form__row log-form__row--head" +
+                  (uni ? " log-form__row--sided" : "")
+                }
+              >
+                <span>Set</span>
+                {uni && <span>Side</span>}
+                <span>Previous</span>
+                <span>
+                  {bw ? "Extra" : "Weight"} ({unit})
+                </span>
+                <span>Reps</span>
+                <span />
+                <span />
+              </div>
 
-            {sets[id].map((set, i) =>
-              uni ? (
-                <div key={i} className="log-form__set">
-                  {SIDES.map((side) => (
-                    <div
-                      key={side}
-                      className="log-form__row log-form__row--sided"
-                    >
-                      <span className="log-form__num">
-                        {side === "left" ? i + 1 : ""}
-                      </span>
-                      <span className="log-form__side">
-                        {side === "left" ? "L" : "R"}
-                      </span>
-                      <span className="log-form__prev">
-                        {prevText(previous[i], side, unit)}
-                      </span>
-                      {renderInputs(id, i, set, side)}
-                      {renderCheck(id, i, set, side)}
-                      {side === "left" ? (
-                        renderRemove(id, i)
-                      ) : (
-                        <button
-                          type="button"
-                          className="log-form__copy"
-                          onClick={() => copyLeftToRight(id, i)}
-                          aria-label={`Set ${i + 1} copy left to right`}
+              {sets[id].map((set, i) =>
+                uni ? (
+                  <div key={i} className="log-form__set">
+                    {SIDES.map((side) => (
+                      <div
+                        key={side}
+                        className={
+                          "log-form__row log-form__row--sided" +
+                          (set.warmup ? " log-form__row--warmup" : "")
+                        }
+                      >
+                        {side === "left" ? renderNum(id, i, set) : <span />}
+                        <span className="log-form__side">
+                          {side === "left" ? "L" : "R"}
+                        </span>
+                        <span
+                          className={
+                            "log-form__prev" +
+                            (set.warmup ? " log-form__prev--warmup" : "")
+                          }
                         >
-                          L→R
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div key={i} className="log-form__row">
-                  <span className="log-form__num">{i + 1}</span>
-                  <span className="log-form__prev">
-                    {prevText(previous[i], null, unit)}
-                  </span>
-                  {renderInputs(id, i, set, null)}
-                  {renderCheck(id, i, set)}
-                  {renderRemove(id, i)}
-                </div>
-              ),
-            )}
+                          {prevText(prevFor(previous, sets[id], i), side, unit)}
+                        </span>
+                        {renderInputs(id, i, set, side)}
+                        {renderCheck(id, i, set, side)}
+                        {side === "left" ? (
+                          renderRemove(id, i)
+                        ) : (
+                          <button
+                            type="button"
+                            className="log-form__copy"
+                            onClick={() => copyLeftToRight(id, i)}
+                            aria-label={`Set ${i + 1} copy left to right`}
+                          >
+                            L→R
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div
+                    key={i}
+                    className={
+                      "log-form__row" +
+                      (set.warmup ? " log-form__row--warmup" : "")
+                    }
+                  >
+                    {renderNum(id, i, set)}
+                    <span
+                      className={
+                        "log-form__prev" +
+                        (set.warmup ? " log-form__prev--warmup" : "")
+                      }
+                    >
+                      {prevText(prevFor(previous, sets[id], i), null, unit, bw)}
+                    </span>
+                    {renderInputs(id, i, set, null)}
+                    {renderCheck(id, i, set)}
+                    {renderRemove(id, i)}
+                  </div>
+                ),
+              )}
 
-            <button
-              type="button"
-              className="log-form__add"
-              onClick={() => addSet(id)}
-            >
-              + Add set
-            </button>
-          </section>
-        );
-      })}
+              <div className="log-form__actions">
+                <button
+                  type="button"
+                  className="log-form__add"
+                  onClick={() => addSet(id)}
+                >
+                  + Add set
+                </button>
+                <button
+                  type="button"
+                  className="log-form__add"
+                  onClick={() => addWarmup(id)}
+                >
+                  + Warmup
+                </button>
+              </div>
+            </section>
+          );
+        })}
+      </div>
 
       <button
         type="button"

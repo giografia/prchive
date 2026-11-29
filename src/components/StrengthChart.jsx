@@ -12,9 +12,20 @@ import "./StrengthChart.css";
 
 const SIDE_NAMES = { left: "Left", right: "Right" };
 
-function ChartTooltip({ active, payload, unit }) {
+function ChartTooltip({ active, payload, unit, bodyweight }) {
   if (!active || !payload?.length) return null;
   const { dataKey, payload: point } = payload[0];
+  if (bodyweight) {
+    return (
+      <div className="strength-chart__tip">
+        <p className="strength-chart__tip-date">{point.fullDate}</p>
+        <p>
+          <strong>{point.reps} reps</strong>
+          {point.extra > 0 && ` (+${point.extra} ${unit})`}
+        </p>
+      </div>
+    );
+  }
   const weight = point[dataKey];
   const reps = dataKey === "weight" ? point.reps : point[`${dataKey}Reps`];
   return (
