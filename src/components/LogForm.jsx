@@ -29,8 +29,9 @@ const emptySet = (unilateral) =>
     ? { left: emptySide(), right: emptySide(), warmup: false }
     : { ...emptySide(), warmup: false };
 
-const isFilled = (side) =>
-  parseFloat(side.weight) > 0 && parseInt(side.reps, 10) > 0;
+// A BW exercise only needs reps; the weight box is optional extra weight.
+const isFilled = (side, bw = false) =>
+  parseInt(side.reps, 10) > 0 && (bw || parseFloat(side.weight) > 0);
 
 const isSided = (s) => Boolean(s && (s.left || s.right));
 
@@ -42,7 +43,7 @@ function shownWeight(set, unit) {
 }
 
 // Text for the "Previous" column. Works for old flat sets and new sided sets.
-function prevText(prev, side, unit) {
+function prevText(prev, side, unit, bw = false) {
   if (!prev) return "—";
   let p;
   if (side) {
@@ -51,20 +52,26 @@ function prevText(prev, side, unit) {
   } else {
     p = isSided(prev) ? (prev.left ?? prev.right) : prev;
   }
-  return p ? `${kgToDisplay(p.kg, unit)} × ${p.reps}` : "—";
+  if (!p) return "—";
+  if (bw) {
+    return p.kg > 0
+      ? `BW+${kgToDisplay(p.kg, unit)} × ${p.reps}`
+      : `BW × ${p.reps}`;
+  }
+  return `${kgToDisplay(p.kg, unit)} × ${p.reps}`;
 }
 
-function toSaved(side) {
-  const w = parseFloat(side.weight);
+function toSaved(side, bw = false) {
+  const w = parseFloat(side.weight) || 0;
   const reps = parseInt(side.reps, 10);
-  if (!(w > 0 && reps > 0)) return null;
+  if (!(reps > 0) || (!bw && !(w > 0))) return null;
   return {
-    kg: Math.round(displayToKg(w, side.weightUnit) * 100) / 100,
+    kg: w > 0 ? Math.round(displayToKg(w, side.weightUnit) * 100) / 100 : 0,
     reps,
   };
 }
 
-function buildEntries(exerciseIds, sets, unilateralById) {
+function buildEntries(exerciseIds, sets, unilateralById, bodyweightById) {
   return exerciseIds
     .map((exerciseId) => ({
       exerciseId,
@@ -77,7 +84,7 @@ function buildEntries(exerciseIds, sets, unilateralById) {
             if (!left && !right) return null;
             return { ...(left && { left }), ...(right && { right }), ...warm };
           }
-          const saved = toSaved(set);
+          const saved = toSaved(set, !!bodyweightById[exerciseId]);
           return saved && { ...saved, ...warm };
         })
         .filter(Boolean),
@@ -99,6 +106,9 @@ export default function LogForm({ day, onFinished }) {
   const nameById = Object.fromEntries(exercises.map((ex) => [ex.id, ex.name]));
   const unilateralById = Object.fromEntries(
     exercises.map((ex) => [ex.id, !!ex.unilateral]),
+  );
+  const bodyweightById = Object.fromEntries(
+    exercises.map((ex) => [ex.id, !!ex.bodyweight]),
   );
   const rest = useRestTimer();
   const gridRef = useRef(null);
@@ -177,7 +187,12 @@ export default function LogForm({ day, onFinished }) {
     updateSet(id, index, "done", !wasDone, side);
     if (!wasDone && !set.warmup) rest.start();
   }
-  const entries = buildEntries(exerciseIds, sets, unilateralById);
+  const entries = buildEntries(
+    exerciseIds,
+    sets,
+    unilateralById,
+    bodyweightById,
+  );
 
   function finish() {
     if (entries.length === 0) return;
@@ -196,6 +211,7 @@ export default function LogForm({ day, onFinished }) {
           type="text"
           inputMode="decimal"
           autoComplete="off"
+          placeholder={bodyweightById[id] ? "BW" : undefined}
           value={shownWeight(target, unit)}
           onChange={(e) => {
             const v = e.target.value.replace(",", ".");
@@ -226,7 +242,7 @@ export default function LogForm({ day, onFinished }) {
           "log-form__check" + (target.done ? " log-form__check--done" : "")
         }
         onClick={() => toggleDone(id, i, side)}
-        disabled={!target.done && !isFilled(target)}
+        disabled={!target.done && !isFilled(target, bodyweightById[id])}
         aria-pressed={target.done}
         aria-label={`${label} done, start rest timer`}
       >
@@ -278,6 +294,7 @@ export default function LogForm({ day, onFinished }) {
         {exerciseIds.map((id) => {
           const previous = getPreviousSets(sessions, id);
           const uni = unilateralById[id];
+          const bw = !!bodyweightById[id];
           return (
             <section key={id} className="log-form__exercise">
               <h2 className="log-form__name">
@@ -293,7 +310,9 @@ export default function LogForm({ day, onFinished }) {
                 <span>Set</span>
                 {uni && <span>Side</span>}
                 <span>Previous</span>
-                <span>Weight ({unit})</span>
+                <span>
+                  {bw ? "Extra" : "Weight"} ({unit})
+                </span>
                 <span>Reps</span>
                 <span />
                 <span />
@@ -354,7 +373,7 @@ export default function LogForm({ day, onFinished }) {
                         (set.warmup ? " log-form__prev--warmup" : "")
                       }
                     >
-                      {prevText(prevFor(previous, sets[id], i), null, unit)}
+                      {prevText(prevFor(previous, sets[id], i), null, unit, bw)}
                     </span>
                     {renderInputs(id, i, set, null)}
                     {renderCheck(id, i, set)}

@@ -29,7 +29,25 @@ function reducer(state, action) {
         ...state,
         exercises: state.exercises.map((ex) =>
           ex.id === action.exerciseId
-            ? { ...ex, unilateral: action.unilateral }
+            ? {
+                ...ex,
+                unilateral: action.unilateral,
+                ...(action.unilateral && { bodyweight: false }),
+              }
+            : ex,
+        ),
+      };
+
+    case "exercise/bodyweightSet":
+      return {
+        ...state,
+        exercises: state.exercises.map((ex) =>
+          ex.id === action.exerciseId
+            ? {
+                ...ex,
+                bodyweight: action.bodyweight,
+                ...(action.bodyweight && { unilateral: false }),
+              }
             : ex,
         ),
       };
@@ -182,6 +200,8 @@ export default function AppDataProvider({ children }) {
     addExercise,
     setExerciseUnilateral: (exerciseId, unilateral) =>
       dispatch({ type: "exercise/unilateralSet", exerciseId, unilateral }),
+    setExerciseBodyweight: (exerciseId, bodyweight) =>
+      dispatch({ type: "exercise/bodyweightSet", exerciseId, bodyweight }),
     renameDay: (day, name) => dispatch({ type: "day/renamed", day, name }),
     addExerciseToDay: (day, exerciseId) =>
       dispatch({ type: "day/exerciseAdded", day, exerciseId }),

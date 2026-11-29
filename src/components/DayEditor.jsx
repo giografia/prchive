@@ -14,6 +14,7 @@ export default function DayEditor({ day }) {
     addExerciseToDay,
     removeExerciseFromDay,
     setExerciseUnilateral,
+    setExerciseBodyweight,
     moveExerciseInDay,
     renameExercise,
   } = useAppData();
@@ -25,6 +26,9 @@ export default function DayEditor({ day }) {
   const nameById = Object.fromEntries(exercises.map((ex) => [ex.id, ex.name]));
   const unilateralById = Object.fromEntries(
     exercises.map((ex) => [ex.id, !!ex.unilateral]),
+  );
+  const bodyweightById = Object.fromEntries(
+    exercises.map((ex) => [ex.id, !!ex.bodyweight]),
   );
 
   function handleAdd(e) {
@@ -71,6 +75,8 @@ export default function DayEditor({ day }) {
               onMove={(direction) => moveExerciseInDay(day, id, direction)}
               onRename={(newName) => renameExercise(id, newName)}
               onToggleUnilateral={(value) => setExerciseUnilateral(id, value)}
+              bodyweight={bodyweightById[id] ?? false}
+              onToggleBodyweight={(value) => setExerciseBodyweight(id, value)}
               onRemove={() => removeExerciseFromDay(day, id)}
             />
           ))}
