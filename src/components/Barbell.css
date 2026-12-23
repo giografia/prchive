@@ -1,0 +1,79 @@
+.barbell {
+  display: block;
+  width: 100%;
+}
+
+.barbell--full {
+  height: clamp(200px, 20vw, 380px);
+}
+
+.barbell--end {
+  aspect-ratio: 650 / 450;
+}
+
+.barbell__bar {
+  transition: transform 0.25s ease-out;
+}
+
+.barbell__shaft {
+  fill: var(--steel-dark);
+}
+
+.barbell__sleeve,
+.barbell__stop {
+  fill: var(--steel);
+}
+
+.barbell__stop,
+.barbell__collar {
+  stroke: var(--plate-edge);
+  stroke-width: 2;
+}
+
+.barbell__collar {
+  fill: var(--steel-dark);
+}
+
+.barbell__plate > rect:first-child {
+  stroke: var(--plate-edge);
+  stroke-width: 2;
+}
+
+.barbell__lip {
+  fill: rgb(0 0 0 / 0.13);
+}
+
+.barbell__number {
+  font-weight: 800;
+  text-anchor: middle;
+}
+
+.barbell--ghost .barbell__plate,
+.barbell--ghost .barbell__collar {
+  opacity: 0.4;
+}
+
+/* The one staged moment in the app: plates go on from the inside out. */
+@keyframes plate-on {
+  from {
+    transform: translateX(420px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .barbell--loading .barbell__plate,
+  .barbell--loading .barbell__collar {
+    animation: plate-on 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+    animation-delay: calc(0.15s + var(--i) * 0.14s);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barbell__bar {
+    transition: none;
+  }
+}

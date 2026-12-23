@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { useAppData } from "../context/useAppData";
 import { DAY_LABELS } from "../data/split";
+import { kindOf } from "../data/exercises";
 import ExerciseRow from "./ExerciseRow";
 import useFlipList from "../utils/useFlipList";
 import "./DayEditor.css";
@@ -14,7 +15,7 @@ export default function DayEditor({ day }) {
     addExerciseToDay,
     removeExerciseFromDay,
     setExerciseUnilateral,
-    setExerciseBodyweight,
+    setExerciseKind,
     moveExerciseInDay,
     renameExercise,
   } = useAppData();
@@ -23,13 +24,7 @@ export default function DayEditor({ day }) {
   useFlipList(listRef);
 
   const { name, exerciseIds } = split[day];
-  const nameById = Object.fromEntries(exercises.map((ex) => [ex.id, ex.name]));
-  const unilateralById = Object.fromEntries(
-    exercises.map((ex) => [ex.id, !!ex.unilateral]),
-  );
-  const bodyweightById = Object.fromEntries(
-    exercises.map((ex) => [ex.id, !!ex.bodyweight]),
-  );
+  const byId = new Map(exercises.map((ex) => [ex.id, ex]));
 
   function handleAdd(e) {
     e.preventDefault();
@@ -46,10 +41,12 @@ export default function DayEditor({ day }) {
   }
 
   return (
-    <div className="day-editor">
-      <p className="day-editor__day">{DAY_LABELS[day]}</p>
+    <section className="day-editor" aria-labelledby={`edit-${day}`}>
+      <h2 className="day-editor__day" id={`edit-${day}`}>
+        {DAY_LABELS[day]}
+      </h2>
       <input
-        className="day-editor__name"
+        className="field day-editor__name"
         value={name}
         onChange={(e) => renameDay(day, e.target.value)}
         onBlur={() => {
@@ -60,7 +57,7 @@ export default function DayEditor({ day }) {
       />
       {exerciseIds.length === 0 ? (
         <p className="day-editor__empty">
-          No exercises, this is a rest day. Make sure to eat enough protein!
+          Rest day. Add an exercise to make it a training day.
         </p>
       ) : (
         <ul className="day-editor__list" ref={listRef}>
@@ -68,15 +65,15 @@ export default function DayEditor({ day }) {
             <ExerciseRow
               key={id}
               id={id}
-              name={nameById[id] ?? "Unknown exercise"}
+              name={byId.get(id)?.name ?? "Unknown exercise"}
               isFirst={index === 0}
               isLast={index === exerciseIds.length - 1}
-              unilateral={unilateralById[id] ?? false}
+              unilateral={!!byId.get(id)?.unilateral}
               onMove={(direction) => moveExerciseInDay(day, id, direction)}
               onRename={(newName) => renameExercise(id, newName)}
               onToggleUnilateral={(value) => setExerciseUnilateral(id, value)}
-              bodyweight={bodyweightById[id] ?? false}
-              onToggleBodyweight={(value) => setExerciseBodyweight(id, value)}
+              kind={kindOf(byId.get(id))}
+              onChangeKind={(value) => setExerciseKind(id, value)}
               onRemove={() => removeExerciseFromDay(day, id)}
             />
           ))}
@@ -84,13 +81,17 @@ export default function DayEditor({ day }) {
       )}
       <form className="day-editor__add" onSubmit={handleAdd}>
         <input
+          className="field"
+          list="known-exercises"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Add exercise"
           aria-label={`Add exercise to ${DAY_LABELS[day]}`}
         />
-        <button type="submit">Add</button>
+        <button type="submit" className="btn" disabled={!draft.trim()}>
+          Add
+        </button>
       </form>
-    </div>
+    </section>
   );
 }

@@ -6,7 +6,30 @@ export const KEYS = {
   exercises: "prchive-exercises",
   subscription: "prchive-subscription",
   restTimer: "prchive-rest-timer",
+  bar: "prchive-bar",
+  example: "prchive-example",
+  draft: "prchive-log-draft",
 };
+
+// Private windows and full disks make writes fail. Components can subscribe to
+// this to warn that nothing is being kept.
+let writable = true;
+const listeners = new Set();
+
+function report(ok) {
+  if (ok !== writable) {
+    writable = ok;
+    listeners.forEach((fn) => fn());
+  }
+  return ok;
+}
+
+export const isWritable = () => writable;
+
+export function subscribeWritable(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
 
 export function load(key, fallback = null) {
   try {
@@ -20,9 +43,9 @@ export function load(key, fallback = null) {
 export function save(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-    return true;
+    return report(true);
   } catch {
-    return false;
+    return report(false);
   }
 }
 
@@ -46,8 +69,8 @@ export function loadString(key, fallback = null) {
 export function saveString(key, value) {
   try {
     localStorage.setItem(key, value);
-    return true;
+    return report(true);
   } catch {
-    return false;
+    return report(false);
   }
 }

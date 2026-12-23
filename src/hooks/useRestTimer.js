@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { unlockSound } from "../utils/chime";
 import { clampRest, loadRestTimer, saveRestTimer } from "../data/restTimer";
 
 export function useRestTimer() {
   const [state, setState] = useState(loadRestTimer);
 
-  // Saved right away (not in an effect) so a remounting LogForm reads the new value
   function commit(next) {
     setState(next);
     saveRestTimer(next);
@@ -14,8 +14,11 @@ export function useRestTimer() {
     seconds: state.seconds,
     endsAt: state.endsAt,
     startedAt: state.startedAt,
+    sound: state.sound,
 
     start() {
+      // browsers only allow sound that was unlocked by a tap
+      if (state.sound) unlockSound();
       const now = Date.now();
       commit({
         ...state,
@@ -34,6 +37,9 @@ export function useRestTimer() {
         ...state,
         endsAt: Math.max(state.endsAt + deltaSeconds * 1000, earliest),
       });
+    },
+    setSound(sound) {
+      commit({ ...state, sound });
     },
     // change the default rest time
     changeSeconds(deltaSeconds) {

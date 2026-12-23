@@ -1,6 +1,6 @@
-import { load, save } from "../storage";
+import { KEYS, load, save } from "../storage.js";
 
-const KEY = "prchive-log-draft";
+const KEY = KEYS.draft;
 
 export function loadDraft(day, today) {
   const all = load(KEY, {});

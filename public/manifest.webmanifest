@@ -1,0 +1,14 @@
+{
+  "name": "PRchive",
+  "short_name": "PRchive",
+  "description": "Gym log that keeps every record as the plates you had on the bar.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e3e6e8",
+  "theme_color": "#e3e6e8",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

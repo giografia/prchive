@@ -1,0 +1,43 @@
+.settings {
+  max-width: 860px;
+}
+
+.settings > h2 {
+  margin: 56px 0 12px;
+}
+
+.settings > .page-head + h2 {
+  margin-top: 0;
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 40px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.setting > div:first-child {
+  flex: 1 1 280px;
+  max-width: 46ch;
+}
+
+.setting__buttons,
+.settings__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings .form-error,
+.settings__confirm {
+  padding: 0 0 18px;
+}
+
+.settings__confirm p {
+  flex-basis: 100%;
+}

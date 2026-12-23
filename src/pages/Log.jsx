@@ -1,92 +1,44 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import LogForm from "../components/LogForm";
 import UnitToggle from "../components/UnitToggle";
 import { useAppData } from "../context/useAppData";
 import { DAYS, DAY_LABELS, getTodayKey } from "../data/split";
+import { usePageTitle } from "../utils/title";
 import "./Log.css";
 
 export default function Log() {
-  const { sessions } = useAppData();
+  const { split, isExample } = useAppData();
+  const [params, setParams] = useSearchParams();
   const today = getTodayKey();
-  const [day, setDay] = useState(today);
-  const [justSaved, setJustSaved] = useState(false);
-  const daysRef = useRef(null);
-  const placedOnce = useRef(false);
-  const [pill, setPill] = useState(null);
-
-  useLayoutEffect(() => {
-    function place() {
-      const active = daysRef.current?.querySelector(".log__day.active");
-      if (!active) return;
-      setPill({
-        x: active.offsetLeft,
-        y: active.offsetTop,
-        w: active.offsetWidth,
-        h: active.offsetHeight,
-        animate: placedOnce.current,
-      });
-      placedOnce.current = true;
-    }
-    place();
-    window.addEventListener("resize", place);
-    document.fonts?.ready.then(place);
-    return () => window.removeEventListener("resize", place);
-  }, [day]);
+  const asked = params.get("day");
+  const day = DAYS.includes(asked) ? asked : today;
+  usePageTitle(`Log ${split[day].name}`);
 
   return (
-    <section className="log">
-      <header className="log__header">
-        <div>
-          <p className="page-eyebrow">Log session</p>
-          <h1 className="page-title">Log session</h1>
-        </div>
+    <section>
+      <header className="page-head">
+        <h1>{split[day].name}</h1>
         <UnitToggle />
       </header>
 
-      <div
-        className="log__days"
-        role="group"
-        aria-label="Choose day"
-        ref={daysRef}
-      >
-        <span
-          className={"log__pill" + (pill?.animate ? " animate" : "")}
-          aria-hidden="true"
-          style={
-            pill
-              ? {
-                  width: pill.w,
-                  height: pill.h,
-                  transform: `translate(${pill.x}px, ${pill.y}px)`,
-                }
-              : { opacity: 0 }
-          }
-        />
+      <div className="log-days" role="group" aria-label="Day of your split">
         {DAYS.map((d) => (
           <button
             key={d}
             type="button"
-            className={"log__day" + (d === day ? " active" : "")}
+            className="log-day"
             aria-pressed={d === day}
-            aria-label={DAY_LABELS[d]}
-            onClick={() => {
-              setDay(d);
-              setJustSaved(false);
-            }}
+            onClick={() => setParams({ day: d }, { replace: true })}
           >
-            {d}
-            {d === today && <span className="log__today" />}
+            <span className="log-day__label">
+              {d === today ? "Today" : DAY_LABELS[d].slice(0, 3)}
+            </span>
+            <span className="log-day__name">{split[d].name}</span>
           </button>
         ))}
       </div>
 
-      {justSaved && <p className="log__saved">Session saved.</p>}
-
-      <LogForm
-        key={`${day}-${sessions.length}`}
-        day={day}
-        onFinished={() => setJustSaved(true)}
-      />
+      <LogForm key={`${day}-${isExample}`} day={day} />
     </section>
   );
 }

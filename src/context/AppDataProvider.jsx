@@ -1,14 +1,39 @@
-import { useReducer, useEffect } from "react";
+import { useReducer, useEffect, useMemo } from "react";
 import { AppDataContext } from "./AppDataContext";
-import { loadSplit, saveSplit } from "../data/split.js";
+import { DAYS, loadSplit, saveSplit } from "../data/split.js";
 import {
   loadSessions,
   saveSessions,
   loadUnit,
   saveUnit,
 } from "../data/sessions.js";
-import { loadExercises, saveExecises } from "../data/exercises.js";
+import {
+  groupExercises,
+  keyLookup,
+  loadExercises,
+  saveExercises,
+} from "../data/exercises.js";
 import { loadSubscription, saveSubscription } from "../data/subscription.js";
+import { BARS } from "../data/plates.js";
+import { getRecords } from "../data/stats.js";
+import { useRestTimer } from "../hooks/useRestTimer.js";
+import {
+  KEYS,
+  load,
+  loadString,
+  remove,
+  save,
+  saveString,
+} from "../storage.js";
+
+const EMPTY_SPLIT = Object.fromEntries(
+  DAYS.map((day) => [day, { name: "Rest", exerciseIds: [] }]),
+);
+
+function loadBar() {
+  const bar = loadString(KEYS.bar, "standard");
+  return BARS[bar] ? bar : "standard";
+}
 
 function init() {
   return {
@@ -17,38 +42,21 @@ function init() {
     sessions: loadSessions(),
     unit: loadUnit(),
     subscription: loadSubscription(),
+    bar: loadBar(),
+    isExample: load(KEYS.example, false) === true,
   };
 }
+
 function reducer(state, action) {
   switch (action.type) {
     case "exercise/added":
       return { ...state, exercises: [...state.exercises, action.exercise] };
 
-    case "exercise/unilateralSet":
+    case "exercise/patched":
       return {
         ...state,
         exercises: state.exercises.map((ex) =>
-          ex.id === action.exerciseId
-            ? {
-                ...ex,
-                unilateral: action.unilateral,
-                ...(action.unilateral && { bodyweight: false }),
-              }
-            : ex,
-        ),
-      };
-
-    case "exercise/bodyweightSet":
-      return {
-        ...state,
-        exercises: state.exercises.map((ex) =>
-          ex.id === action.exerciseId
-            ? {
-                ...ex,
-                bodyweight: action.bodyweight,
-                ...(action.bodyweight && { unilateral: false }),
-              }
-            : ex,
+          ex.id === action.exerciseId ? { ...ex, ...action.patch } : ex,
         ),
       };
 
@@ -109,16 +117,28 @@ function reducer(state, action) {
       };
     }
 
-    case "exercise/renamed":
+    case "session/added":
+      return { ...state, sessions: [...state.sessions, action.session] };
+
+    case "session/updated":
       return {
         ...state,
-        exercises: state.exercises.map((ex) =>
-          ex.id === action.exerciseId ? { ...ex, name: action.name } : ex,
+        sessions: state.sessions.map((s) =>
+          s.id === action.session.id ? action.session : s,
         ),
       };
 
-    case "session/added":
-      return { ...state, sessions: [...state.sessions, action.session] };
+    case "session/removed":
+      return {
+        ...state,
+        sessions: state.sessions.filter((s) => s.id !== action.sessionId),
+      };
+
+    case "data/replaced":
+      return { ...state, ...action.data };
+
+    case "bar/set":
+      return { ...state, bar: action.bar };
 
     case "unit/set":
       return { ...state, unit: action.unit };
@@ -152,7 +172,7 @@ export default function AppDataProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, undefined, init);
 
   useEffect(() => {
-    saveExecises(state.exercises);
+    saveExercises(state.exercises);
   }, [state.exercises]);
   useEffect(() => {
     saveSplit(state.split);
@@ -166,6 +186,24 @@ export default function AppDataProvider({ children }) {
   useEffect(() => {
     saveSubscription(state.subscription);
   }, [state.subscription]);
+  useEffect(() => {
+    saveString(KEYS.bar, state.bar);
+  }, [state.bar]);
+  useEffect(() => {
+    if (state.isExample) save(KEYS.example, true);
+    else remove(KEYS.example);
+  }, [state.isExample]);
+
+  const rest = useRestTimer();
+
+  const groups = useMemo(
+    () => groupExercises(state.exercises, state.split),
+    [state.exercises, state.split],
+  );
+  const records = useMemo(
+    () => getRecords(state.sessions, keyLookup(state.exercises)),
+    [state.sessions, state.exercises],
+  );
 
   function addExercise(name) {
     const exercise = { id: crypto.randomUUID(), name: name.trim() };
@@ -173,10 +211,9 @@ export default function AppDataProvider({ children }) {
     return exercise;
   }
   function addSession(session) {
-    dispatch({
-      type: "session/added",
-      session: { id: crypto.randomUUID(), ...session },
-    });
+    const saved = { id: crypto.randomUUID(), ...session };
+    dispatch({ type: "session/added", session: saved });
+    return saved;
   }
   function renameExercise(exerciseId, name) {
     const trimmed = name.trim();
@@ -187,7 +224,11 @@ export default function AppDataProvider({ children }) {
         ex.name?.toLowerCase() === trimmed.toLowerCase(),
     );
     if (clash) return "You already have an exercise with that name.";
-    dispatch({ type: "exercise/renamed", exerciseId, name: trimmed });
+    dispatch({
+      type: "exercise/patched",
+      exerciseId,
+      patch: { name: trimmed },
+    });
     return null;
   }
 
@@ -198,10 +239,19 @@ export default function AppDataProvider({ children }) {
     unit: state.unit,
     setUnit: (unit) => dispatch({ type: "unit/set", unit }),
     addExercise,
+    // kind is "bar", "stack" or "bodyweight", see kindOf in data/exercises
+    setExerciseKind: (exerciseId, kind) =>
+      dispatch({
+        type: "exercise/patched",
+        exerciseId,
+        patch: {
+          bodyweight: kind === "bodyweight",
+          ...(kind !== "bodyweight" && { loaded: kind }),
+          ...(kind !== "stack" && { unilateral: false }),
+        },
+      }),
     setExerciseUnilateral: (exerciseId, unilateral) =>
-      dispatch({ type: "exercise/unilateralSet", exerciseId, unilateral }),
-    setExerciseBodyweight: (exerciseId, bodyweight) =>
-      dispatch({ type: "exercise/bodyweightSet", exerciseId, bodyweight }),
+      dispatch({ type: "exercise/patched", exerciseId, patch: { unilateral } }),
     renameDay: (day, name) => dispatch({ type: "day/renamed", day, name }),
     addExerciseToDay: (day, exerciseId) =>
       dispatch({ type: "day/exerciseAdded", day, exerciseId }),
@@ -211,6 +261,31 @@ export default function AppDataProvider({ children }) {
       dispatch({ type: "day/exerciseMoved", day, exerciseId, direction }),
     renameExercise,
     addSession,
+    updateSession: (session) => dispatch({ type: "session/updated", session }),
+    removeSession: (sessionId) =>
+      dispatch({ type: "session/removed", sessionId }),
+    groups,
+    records,
+    rest,
+    bar: state.bar,
+    barWeight: BARS[state.bar][state.unit],
+    setBar: (bar) => dispatch({ type: "bar/set", bar }),
+    isExample: state.isExample,
+    // swaps in any of exercises, split, sessions, unit, bar, subscription
+    replaceData: (data, isExample = false) =>
+      dispatch({ type: "data/replaced", data: { ...data, isExample } }),
+    clearTraining() {
+      remove(KEYS.draft);
+      dispatch({
+        type: "data/replaced",
+        data: {
+          exercises: [],
+          split: EMPTY_SPLIT,
+          sessions: [],
+          isExample: false,
+        },
+      });
+    },
     subscription: state.subscription,
     setRenewalDate: (date) => dispatch({ type: "subscription/dateSet", date }),
     toggleReminder: (days) =>

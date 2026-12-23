@@ -1,0 +1,69 @@
+.calendar {
+  margin: 0 0 56px;
+}
+
+.calendar__scroll {
+  margin-inline: calc(var(--gutter) * -1);
+  padding-inline: var(--gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.calendar__grid {
+  display: flex;
+  min-width: 1060px;
+}
+
+.calendar__week {
+  flex: 1;
+}
+
+.calendar__month {
+  display: block;
+  width: 0;
+  height: 26px;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.calendar__day {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+}
+
+.calendar__day::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--steel);
+}
+
+.calendar__day--later::before,
+.calendar__day--trained::before {
+  content: none;
+}
+
+.calendar__day--trained i {
+  width: 94%;
+  height: 94%;
+  border-radius: 50%;
+  border: 3px solid var(--steel-dark);
+}
+
+.calendar__day--record i {
+  border: 0;
+  background: var(--ink);
+}
+
+.calendar__day--trained:hover i {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.calendar figcaption {
+  margin-top: 16px;
+  font-size: 15px;
+}

@@ -1,4 +1,4 @@
-import { KEYS, load, save } from "../storage";
+import { KEYS, load, save } from "../storage.js";
 
 export const DEFAULT_REST = 90;
 export const REST_MIN = 15;
@@ -23,6 +23,7 @@ export function loadRestTimer() {
     seconds: Number.isFinite(value?.seconds)
       ? clampSeconds(value.seconds)
       : DEFAULT_REST,
+    sound: value?.sound !== false,
     endsAt,
     startedAt:
       endsAt !== null && Number.isFinite(value?.startedAt)

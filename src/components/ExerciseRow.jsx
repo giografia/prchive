@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Icon from "./Icon";
 import "./ExerciseRow.css";
 
 export default function ExerciseRow({
@@ -7,11 +8,11 @@ export default function ExerciseRow({
   isFirst,
   isLast,
   unilateral,
-  bodyweight,
+  kind,
   onMove,
   onRename,
   onToggleUnilateral,
-  onToggleBodyweight,
+  onChangeKind,
   onRemove,
 }) {
   const [editing, setEditing] = useState(false);
@@ -41,27 +42,23 @@ export default function ExerciseRow({
         {editing ? (
           <form className="exercise-row__form" onSubmit={handleSubmit}>
             <input
-              className="exercise-row__input"
+              className="field"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && cancel()}
               aria-label={`Rename ${name}`}
               autoFocus
             />
-            <button
-              type="submit"
-              className="exercise-row__btn"
-              aria-label="Save name"
-            >
-              ✓
+            <button type="submit" className="icon-btn" aria-label="Save name">
+              <Icon name="check" />
             </button>
             <button
               type="button"
-              className="exercise-row__btn"
+              className="icon-btn"
               onClick={cancel}
               aria-label="Cancel rename"
             >
-              ✕
+              <Icon name="close" />
             </button>
           </form>
         ) : (
@@ -69,61 +66,72 @@ export default function ExerciseRow({
             <span className="exercise-row__name">{name}</span>
             <button
               type="button"
-              className="exercise-row__btn"
+              className="icon-btn"
               onClick={startEditing}
               aria-label={`Rename ${name}`}
             >
-              ✎
+              <Icon name="edit" />
             </button>
           </>
         )}
       </div>
 
-      {error && <p className="exercise-row__error">{error}</p>}
+      {error && (
+        <p className="form-error exercise-row__error" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className="exercise-row__controls">
         <button
           type="button"
-          className="exercise-row__btn"
+          className="icon-btn"
           onClick={() => onMove(-1)}
           disabled={isFirst}
           aria-label={`Move ${name} up`}
         >
-          ↑
+          <Icon name="up" />
         </button>
         <button
           type="button"
-          className="exercise-row__btn"
+          className="icon-btn"
           onClick={() => onMove(1)}
           disabled={isLast}
           aria-label={`Move ${name} down`}
         >
-          ↓
+          <Icon name="down" />
         </button>
-        <label className="day-editor__uni">
-          <input
-            type="checkbox"
-            checked={unilateral}
-            onChange={(e) => onToggleUnilateral(e.target.checked)}
-          />
-          Unilateral
-        </label>
-        <label className="day-editor__uni">
-          <input
-            type="checkbox"
-            checked={bodyweight}
-            onChange={(e) => onToggleBodyweight(e.target.checked)}
-          />
-          BW
-        </label>
         <button
           type="button"
-          className="day-editor__remove"
+          className="icon-btn"
           onClick={onRemove}
           aria-label={`Remove ${name}`}
         >
-          ✕
+          <Icon name="close" />
         </button>
+      </div>
+
+      <div className="exercise-row__options">
+        <select
+          className="field"
+          value={kind}
+          onChange={(e) => onChangeKind(e.target.value)}
+          aria-label={`${name} is loaded with`}
+        >
+          <option value="bar">Barbell</option>
+          <option value="stack">Dumbbell or machine</option>
+          <option value="bodyweight">Bodyweight</option>
+        </select>
+        {kind === "stack" && (
+          <label className="exercise-row__sides">
+            <input
+              type="checkbox"
+              checked={unilateral}
+              onChange={(e) => onToggleUnilateral(e.target.checked)}
+            />
+            Log each side
+          </label>
+        )}
       </div>
     </li>
   );

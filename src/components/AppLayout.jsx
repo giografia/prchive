@@ -1,97 +1,80 @@
-import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { Link, NavLink, Outlet, ScrollRestoration } from "react-router";
 import { useAppData } from "../context/useAppData";
 import { getReminder } from "../data/subscription";
-import RenewalPopup from "./RenewalPopup";
+import { isWritable, subscribeWritable } from "../storage";
+import Icon from "./Icon";
 import Logo from "./Logo";
-import ThemeToggle from "./ThemeToggle";
+import RenewalPopup from "./RenewalPopup";
+import RestBar from "./RestBar";
 import "./AppLayout.css";
 
 const tabs = [
-  { to: "/split", label: "Split" },
-  { to: "/log", label: "Log" },
-  { to: "/progress", label: "Progress" },
-  { to: "/subscription", label: "Subscription" },
+  { to: "/", label: "Week", icon: "week" },
+  { to: "/log", label: "Log", icon: "log" },
+  { to: "/progress", label: "Records", icon: "records" },
+  { to: "/archive", label: "Archive", icon: "archive" },
+  { to: "/settings", label: "Settings", icon: "settings" },
 ];
 
 export default function AppLayout() {
-  const { pathname } = useLocation();
-  const navRef = useRef(null);
-  const placedOnce = useRef(false);
-  const [pill, setPill] = useState(null);
-  const [splitPath, setSplitPath] = useState("/split");
-  const onSplit = pathname === "/split" || pathname.startsWith("/split/");
-  if (onSplit && pathname !== splitPath) setSplitPath(pathname);
-  const { subscription } = useAppData();
+  const { subscription, rest, isExample, clearTraining } = useAppData();
   const reminder = getReminder(subscription);
   const [popupOpen, setPopupOpen] = useState(() => reminder !== null);
-
-  useLayoutEffect(() => {
-    function place() {
-      const active = navRef.current?.querySelector(".nav-tab.active");
-      if (!active) {
-        //if no tab matches, hide the button
-        setPill((prev) => prev && { ...prev, visible: false });
-        return;
-      }
-      setPill({
-        x: active.offsetLeft,
-        y: active.offsetTop,
-        w: active.offsetWidth,
-        h: active.offsetHeight,
-        visible: true,
-        animate: placedOnce.current, // first placement snaps into place, others slide
-      });
-      placedOnce.current = true;
-    }
-    place();
-    window.addEventListener("resize", place);
-    document.fonts?.ready.then(place); //re-measure after fonts are loaded
-    return () => window.removeEventListener("resize", place);
-  }, [pathname]);
+  const writable = useSyncExternalStore(subscribeWritable, isWritable);
+  const resting = rest.endsAt !== null;
 
   return (
-    <>
+    <div className={"app" + (resting ? " app--resting" : "")}>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <header className="app-header">
-        <Link to="/" className="logo-link" aria-label="PRchive home">
+        <Link to="/" className="logo-link" aria-label="PRchive, this week">
           <Logo />
         </Link>
-        <nav className="app-nav" ref={navRef}>
-          <span
-            className={"nav-pill" + (pill?.animate ? " animate" : "")}
-            aria-hidden="true"
-            style={
-              pill
-                ? {
-                    width: pill.w,
-                    height: pill.h,
-                    transform: `translate(${pill.x}px, ${pill.y}px)`,
-                    opacity: pill.visible ? 1 : 0,
-                  }
-                : { opacity: 0 }
-            }
-          />
-          {tabs.map((tab) => {
-            const isSplitTab = tab.to === "/split";
-            return (
-              <NavLink
-                key={tab.to}
-                to={isSplitTab ? splitPath : tab.to}
-                className={({ isActive }) =>
-                  "nav-tab" +
-                  ((isSplitTab ? onSplit : isActive) ? " active" : "")
-                }
-              >
-                {tab.label}
-              </NavLink>
-            );
-          })}
+        <nav className="app-nav" aria-label="Main">
+          {tabs.map(({ to, label, icon }) => (
+            <NavLink key={to} to={to} end={to === "/"} className="nav-tab">
+              <span className="nav-tab__icon">
+                <Icon name={icon} size={22} />
+              </span>
+              {label}
+            </NavLink>
+          ))}
         </nav>
-        <ThemeToggle />
       </header>
-      <main className="app-main">
+
+      {!writable && (
+        <p className="app-notice" role="alert">
+          This browser isn't letting PRchive save. What you log now is lost when
+          you close the page. Private browsing or full storage is the usual
+          cause.
+        </p>
+      )}
+      {isExample && (
+        <div className="app-notice">
+          <p>You're looking at made-up example data.</p>
+          <button type="button" className="link-btn" onClick={clearTraining}>
+            Clear it and start your own
+          </button>
+        </div>
+      )}
+
+      <main className="app-main" id="main" tabIndex={-1}>
         <Outlet />
       </main>
+
+      {resting && (
+        <RestBar
+          key={rest.startedAt}
+          startedAt={rest.startedAt}
+          endsAt={rest.endsAt}
+          sound={rest.sound}
+          onShift={rest.shift}
+          onSkip={rest.skip}
+        />
+      )}
       {popupOpen && reminder && (
         <RenewalPopup
           reminder={reminder}
@@ -99,6 +82,10 @@ export default function AppLayout() {
           onClose={() => setPopupOpen(false)}
         />
       )}
-    </>
+      {/* a fresh load always has the key "default", whatever the page */}
+      <ScrollRestoration
+        getKey={({ key, pathname }) => (key === "default" ? pathname : key)}
+      />
+    </div>
   );
 }

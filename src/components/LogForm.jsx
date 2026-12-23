@@ -1,17 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { useAppData } from "../context/useAppData";
-import { useRestTimer } from "../hooks/useRestTimer";
-import RestBar from "./RestBar";
-import RestSettings from "./RestSettings";
-import { useGrid } from "../hooks/useGrid";
+import { kindOf } from "../data/exercises";
 import { clearDraft, loadDraft, saveDraft } from "../data/logDraft";
+import { REST_MAX, REST_MIN, REST_STEP, formatClock } from "../data/restTimer";
 import {
   displayToKg,
+  formatSet,
   getPreviousSets,
   kgToDisplay,
   todayISO,
 } from "../data/sessions";
+import { displaySets } from "../data/sets";
+import { getHistory, getStats, isBetter, topSet } from "../data/stats";
+import BarLoader from "./BarLoader";
+import Icon from "./Icon";
+import RecordMark from "./RecordMark";
 import "./LogForm.css";
 
 const DEFAULT_ROWS = 2;
@@ -42,23 +46,26 @@ function shownWeight(set, unit) {
   return String(kgToDisplay(displayToKg(n, set.weightUnit), unit));
 }
 
-// Text for the "Previous" column. Works for old flat sets and new sided sets.
-function prevText(prev, side, unit, bw = false) {
-  if (!prev) return "—";
-  let p;
-  if (side) {
-    // old flat set shown on the left row only
-    p = isSided(prev) ? prev[side] : side === "left" ? prev : null;
-  } else {
-    p = isSided(prev) ? (prev.left ?? prev.right) : prev;
+// Last time's set for one input row, or null. Handles exercises that were
+// switched between normal and unilateral since.
+function pickSide(prev, side) {
+  if (!prev) return null;
+  // old flat set shown on the left row only
+  if (side) return isSided(prev) ? prev[side] : side === "left" ? prev : null;
+  return isSided(prev) ? (prev.left ?? prev.right) : prev;
+}
+
+// Fills the empty boxes with the suggested set, so ticking an untouched row
+// logs what the placeholders say.
+function withSuggestion(target, suggestion, unit) {
+  if (!suggestion) return target;
+  const patch = {};
+  if (target.weight === "" && suggestion.kg > 0) {
+    patch.weight = String(kgToDisplay(suggestion.kg, unit));
+    patch.weightUnit = unit;
   }
-  if (!p) return "—";
-  if (bw) {
-    return p.kg > 0
-      ? `BW+${kgToDisplay(p.kg, unit)} × ${p.reps}`
-      : `BW × ${p.reps}`;
-  }
-  return `${kgToDisplay(p.kg, unit)} × ${p.reps}`;
+  if (target.reps === "") patch.reps = String(suggestion.reps);
+  return { ...target, ...patch };
 }
 
 function toSaved(side, bw = false) {
@@ -100,19 +107,29 @@ function prevFor(previous, rows, i) {
   return previous.filter((p) => !!p.warmup === warm)[k];
 }
 
-export default function LogForm({ day, onFinished }) {
-  const { split, exercises, sessions, unit, addSession } = useAppData();
+export default function LogForm({ day }) {
+  const {
+    split,
+    exercises,
+    sessions,
+    groups,
+    unit,
+    barWeight,
+    rest,
+    addSession,
+  } = useAppData();
+  const navigate = useNavigate();
   const exerciseIds = split[day].exerciseIds;
-  const nameById = Object.fromEntries(exercises.map((ex) => [ex.id, ex.name]));
+  const byId = new Map(exercises.map((ex) => [ex.id, ex]));
   const unilateralById = Object.fromEntries(
     exercises.map((ex) => [ex.id, !!ex.unilateral]),
   );
   const bodyweightById = Object.fromEntries(
     exercises.map((ex) => [ex.id, !!ex.bodyweight]),
   );
-  const rest = useRestTimer();
-  const gridRef = useRef(null);
-  useGrid(gridRef, day);
+  const [date, setDate] = useState(todayISO);
+  // the row last touched per exercise, which the bar next to it shows
+  const [touched, setTouched] = useState({});
 
   const [sets, setSets] = useState(() => {
     const saved = loadDraft(day, todayISO());
@@ -137,6 +154,16 @@ export default function LogForm({ day, onFinished }) {
   useEffect(() => {
     saveDraft(day, todayISO(), sets);
   }, [day, sets]);
+
+  function suggestionFor(id, i, side = null) {
+    const previous = getPreviousSets(sessions, id);
+    const last = pickSide(prevFor(previous, sets[id], i), side);
+    if (last) return last;
+    // more sets than last time: suggest the set above again
+    const above = sets[id][i - 1];
+    if (!above || !!above.warmup !== !!sets[id][i].warmup) return null;
+    return toSaved(side ? above[side] : above, bodyweightById[id]);
+  }
 
   function updateSet(id, index, field, value, side = null) {
     const unitPatch = field === "weight" ? { weightUnit: unit } : {};
@@ -183,9 +210,22 @@ export default function LogForm({ day, onFinished }) {
   function toggleDone(id, index, side = null) {
     const set = sets[id][index];
     const target = side ? set[side] : set;
-    const wasDone = target.done;
-    updateSet(id, index, "done", !wasDone, side);
-    if (!wasDone && !set.warmup) rest.start();
+    const next = target.done
+      ? { ...target, done: false }
+      : {
+          ...withSuggestion(target, suggestionFor(id, index, side), unit),
+          done: true,
+        };
+    setSets((prev) => ({
+      ...prev,
+      [id]: prev[id].map((s, i) => {
+        if (i !== index) return s;
+        return side ? { ...s, [side]: next } : { ...s, ...next };
+      }),
+    }));
+    // move the bar on to the next set
+    setTouched((prev) => ({ ...prev, [id]: undefined }));
+    if (!target.done && !set.warmup) rest.start();
   }
   const entries = buildEntries(
     exerciseIds,
@@ -194,24 +234,49 @@ export default function LogForm({ day, onFinished }) {
     bodyweightById,
   );
 
+  const counts = exerciseIds
+    .flatMap((id) => sets[id])
+    .reduce(
+      ({ done, all }, s) => {
+        const isDone = isSided(s) ? s.left.done && s.right.done : s.done;
+        return { done: done + (isDone ? 1 : 0), all: all + 1 };
+      },
+      { done: 0, all: 0 },
+    );
+
   function finish() {
     if (entries.length === 0) return;
     rest.skip();
-    addSession({ date: todayISO(), weekday: day, entries });
+    const saved = addSession({
+      date: date || todayISO(),
+      weekday: day,
+      name: split[day].name,
+      entries,
+    });
     clearDraft(day);
-    onFinished();
+    navigate(`/archive/${saved.id}`, { state: { justSaved: true } });
   }
 
   function renderInputs(id, i, set, side) {
     const target = side ? set[side] : set;
     const label = side ? `Set ${i + 1} ${side}` : `Set ${i + 1}`;
+    const hint = suggestionFor(id, i, side);
+    const touch = () => setTouched((prev) => ({ ...prev, [id]: i }));
     return (
       <>
         <input
           type="text"
           inputMode="decimal"
           autoComplete="off"
-          placeholder={bodyweightById[id] ? "BW" : undefined}
+          className="field"
+          placeholder={
+            hint?.kg > 0
+              ? String(kgToDisplay(hint.kg, unit))
+              : bodyweightById[id]
+                ? "0"
+                : ""
+          }
+          onFocus={touch}
           value={shownWeight(target, unit)}
           onChange={(e) => {
             const v = e.target.value.replace(",", ".");
@@ -220,12 +285,17 @@ export default function LogForm({ day, onFinished }) {
           aria-label={`${label} weight`}
         />
         <input
-          type="number"
+          type="text"
           inputMode="numeric"
-          min="0"
-          step="1"
+          autoComplete="off"
+          className="field"
+          placeholder={hint ? String(hint.reps) : ""}
+          onFocus={touch}
           value={target.reps}
-          onChange={(e) => updateSet(id, i, "reps", e.target.value, side)}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (/^\d{0,4}$/.test(v)) updateSet(id, i, "reps", v, side);
+          }}
           aria-label={`${label} reps`}
         />
       </>
@@ -242,104 +312,198 @@ export default function LogForm({ day, onFinished }) {
           "log-form__check" + (target.done ? " log-form__check--done" : "")
         }
         onClick={() => toggleDone(id, i, side)}
-        disabled={!target.done && !isFilled(target, bodyweightById[id])}
+        disabled={
+          !target.done &&
+          !isFilled(
+            withSuggestion(target, suggestionFor(id, i, side), unit),
+            bodyweightById[id],
+          )
+        }
         aria-pressed={target.done}
         aria-label={`${label} done, start rest timer`}
       >
-        ✓
+        <Icon name="check" size={22} />
       </button>
     );
   }
 
   function renderNum(id, i, set) {
     if (set.warmup) {
-      return <span className="log-form__num log-form__num--warmup">W</span>;
+      return (
+        <span className="log-form__num log-form__num--warmup" title="Warmup">
+          W
+        </span>
+      );
     }
     const number = sets[id].slice(0, i).filter((s) => !s.warmup).length + 1;
     return <span className="log-form__num">{number}</span>;
   }
 
   function renderRemove(id, i) {
-    return sets[id].length > 2 || sets[id][i].warmup ? (
+    return sets[id].length > 1 || sets[id][i].warmup ? (
       <button
         type="button"
-        className="log-form__remove"
+        className="icon-btn"
         onClick={() => removeSet(id, i)}
         aria-label={`Remove set ${i + 1}`}
       >
-        ✕
+        <Icon name="close" size={18} />
       </button>
     ) : (
       <span />
     );
   }
 
-  if (exerciseIds.length === 0) {
+  // The record mark goes on the best finished set, if it beats every session
+  // so far. No earlier session means there's nothing to beat yet.
+  function recordRow(id) {
+    const group = groups.find((g) => g.ids.includes(id));
+    const best = getStats(getHistory(sessions, group?.ids ?? [id]))?.pr;
+    if (!best) return { best: null, row: -1 };
+    const tops = sets[id].map((s) => {
+      if (s.warmup) return null;
+      const sides = isSided(s) ? [s.left, s.right] : [s];
+      return topSet(
+        sides
+          .filter((x) => x.done)
+          .map((x) => toSaved(x, bodyweightById[id]))
+          .filter(Boolean),
+      );
+    });
+    const top = topSet(tops.filter(Boolean));
+    return {
+      best,
+      row: top && isBetter(top, best) ? tops.indexOf(top) : -1,
+    };
+  }
+
+  function renderLoader(id) {
+    const rows = sets[id];
+    const firstOpen = rows.findIndex((s) => !s.done);
+    const wanted = touched[id] ?? firstOpen;
+    const i = rows[wanted] ? wanted : rows.length - 1;
+    const typed = parseFloat(shownWeight(rows[i], unit));
+    const hint = suggestionFor(id, i);
+    const isLast = !(typed > 0) && hint?.kg > 0;
+    const working = rows.slice(0, i + 1).filter((r) => !r.warmup).length;
     return (
-      <p className="log-form__empty">
-        Nothing planned for this day. <Link to="/split">Edit your split</Link>{" "}
-        to add exercises.
-      </p>
+      <BarLoader
+        name={byId.get(id)?.name}
+        setLabel={rows[i].warmup ? "Warmup" : `Set ${working}`}
+        total={isLast ? kgToDisplay(hint.kg, unit) : typed || 0}
+        isLast={isLast}
+        unit={unit}
+        barWeight={barWeight}
+        onChange={(weight) => {
+          updateSet(id, i, "weight", String(weight));
+          setTouched((prev) => ({ ...prev, [id]: i }));
+        }}
+      />
     );
   }
-  return (
-    <div
-      className={
-        "log-form" + (rest.endsAt !== null ? " log-form--resting" : "")
-      }
-    >
-      <RestSettings seconds={rest.seconds} onChange={rest.changeSeconds} />
 
-      <div className="log-form__cards" ref={gridRef}>
-        {exerciseIds.map((id) => {
-          const previous = getPreviousSets(sessions, id);
-          const uni = unilateralById[id];
-          const bw = !!bodyweightById[id];
-          return (
-            <section key={id} className="log-form__exercise">
-              <h2 className="log-form__name">
-                {nameById[id] ?? "Unknown exercise"}
-              </h2>
+  if (exerciseIds.length === 0) {
+    return (
+      <div className="log-form__empty">
+        <h2>Nothing planned for this day</h2>
+        <p>
+          Pick another day above, or{" "}
+          <Link to="/split/edit">edit your split</Link> to add exercises here.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="log-form">
+      <div className="log-form__rest">
+        <span>Rest between sets</span>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => rest.changeSeconds(-REST_STEP)}
+          disabled={rest.seconds <= REST_MIN}
+          aria-label="Shorter rest"
+        >
+          <Icon name="minus" />
+        </button>
+        <strong className="num" aria-live="polite">
+          {formatClock(rest.seconds)}
+        </strong>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => rest.changeSeconds(REST_STEP)}
+          disabled={rest.seconds >= REST_MAX}
+          aria-label="Longer rest"
+        >
+          <Icon name="plus" />
+        </button>
+        <p className="muted">
+          Tick a set to start the timer. Ticking an empty row logs the faded
+          numbers.
+        </p>
+      </div>
+
+      {exerciseIds.map((id) => {
+        const exercise = byId.get(id);
+        const kind = kindOf(exercise);
+        const uni = unilateralById[id];
+        const bw = bodyweightById[id];
+        const name = exercise?.name ?? "Unknown exercise";
+        const { best, row: record } = recordRow(id);
+        const last = displaySets(getPreviousSets(sessions, id)).length > 0;
+        return (
+          <section
+            key={id}
+            className={
+              "log-exercise" + (kind === "bar" ? " log-exercise--bar" : "")
+            }
+            aria-label={name}
+          >
+            <div className="log-exercise__sets">
+              <h2>{name}</h2>
+              <p className="muted">
+                {best
+                  ? `Record to beat: ${formatSet(best, unit, kind)}`
+                  : last
+                    ? ""
+                    : "First time logging this"}
+              </p>
 
               <div
                 className={
                   "log-form__row log-form__row--head" +
                   (uni ? " log-form__row--sided" : "")
                 }
+                aria-hidden="true"
               >
                 <span>Set</span>
                 {uni && <span>Side</span>}
-                <span>Previous</span>
                 <span>
-                  {bw ? "Extra" : "Weight"} ({unit})
+                  {bw ? "Added" : "Weight"}, {unit}
                 </span>
                 <span>Reps</span>
-                <span />
-                <span />
+                <span>Done</span>
               </div>
 
-              {sets[id].map((set, i) =>
-                uni ? (
-                  <div key={i} className="log-form__set">
-                    {SIDES.map((side) => (
+              {sets[id].map((set, i) => (
+                <div
+                  key={i}
+                  className={
+                    "log-form__set" +
+                    (set.warmup ? " log-form__set--warmup" : "")
+                  }
+                >
+                  {uni ? (
+                    SIDES.map((side) => (
                       <div
                         key={side}
-                        className={
-                          "log-form__row log-form__row--sided" +
-                          (set.warmup ? " log-form__row--warmup" : "")
-                        }
+                        className="log-form__row log-form__row--sided"
                       >
                         {side === "left" ? renderNum(id, i, set) : <span />}
                         <span className="log-form__side">
-                          {side === "left" ? "L" : "R"}
-                        </span>
-                        <span
-                          className={
-                            "log-form__prev" +
-                            (set.warmup ? " log-form__prev--warmup" : "")
-                          }
-                        >
-                          {prevText(prevFor(previous, sets[id], i), side, unit)}
+                          {side === "left" ? "Left" : "Right"}
                         </span>
                         {renderInputs(id, i, set, side)}
                         {renderCheck(id, i, set, side)}
@@ -348,80 +512,87 @@ export default function LogForm({ day, onFinished }) {
                         ) : (
                           <button
                             type="button"
-                            className="log-form__copy"
+                            className="icon-btn"
                             onClick={() => copyLeftToRight(id, i)}
-                            aria-label={`Set ${i + 1} copy left to right`}
+                            disabled={!isFilled(set.left)}
+                            title="Copy left to right"
+                            aria-label={`Set ${i + 1}, copy left to right`}
                           >
-                            L→R
+                            <Icon name="down" size={18} />
                           </button>
                         )}
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div
-                    key={i}
-                    className={
-                      "log-form__row" +
-                      (set.warmup ? " log-form__row--warmup" : "")
-                    }
-                  >
-                    {renderNum(id, i, set)}
-                    <span
-                      className={
-                        "log-form__prev" +
-                        (set.warmup ? " log-form__prev--warmup" : "")
-                      }
-                    >
-                      {prevText(prevFor(previous, sets[id], i), null, unit, bw)}
-                    </span>
-                    {renderInputs(id, i, set, null)}
-                    {renderCheck(id, i, set)}
-                    {renderRemove(id, i)}
-                  </div>
-                ),
-              )}
+                    ))
+                  ) : (
+                    <div className="log-form__row">
+                      {renderNum(id, i, set)}
+                      {renderInputs(id, i, set, null)}
+                      {renderCheck(id, i, set)}
+                      {renderRemove(id, i)}
+                    </div>
+                  )}
+                  {record === i && (
+                    <p className="log-form__record" role="status">
+                      <RecordMark>New record</RecordMark>
+                    </p>
+                  )}
+                </div>
+              ))}
 
               <div className="log-form__actions">
                 <button
                   type="button"
-                  className="log-form__add"
+                  className="btn btn--small"
                   onClick={() => addSet(id)}
                 >
-                  + Add set
+                  Add set
                 </button>
                 <button
                   type="button"
-                  className="log-form__add"
+                  className="btn btn--small"
                   onClick={() => addWarmup(id)}
                 >
-                  + Warmup
+                  Add warmup
                 </button>
               </div>
-            </section>
-          );
-        })}
+            </div>
+            {kind === "bar" && renderLoader(id)}
+          </section>
+        );
+      })}
+
+      <div className="log-form__finish">
+        <div>
+          <h2>
+            {counts.done} of {counts.all} sets ticked
+          </h2>
+          <p className="muted">
+            {entries.length === 0
+              ? "Tick or fill in at least one set to finish."
+              : "Every filled-in row is saved, ticked or not. Empty rows are left out."}
+          </p>
+        </div>
+        <div className="log-form__finish-actions">
+          <label>
+            <span className="field-label">Date</span>
+            <input
+              type="date"
+              className="field"
+              value={date}
+              max={todayISO()}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={finish}
+            disabled={entries.length === 0}
+          >
+            Finish session
+          </button>
+        </div>
       </div>
-
-      <button
-        type="button"
-        className="log-form__finish"
-        onClick={finish}
-        disabled={entries.length === 0}
-      >
-        Finish session
-      </button>
-
-      {rest.endsAt !== null && (
-        <RestBar
-          key={rest.startedAt}
-          startedAt={rest.startedAt}
-          endsAt={rest.endsAt}
-          mode={rest.mode}
-          onShift={rest.shift}
-          onSkip={rest.skip}
-        />
-      )}
     </div>
   );
 }

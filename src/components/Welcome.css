@@ -1,0 +1,30 @@
+.welcome__title {
+  max-width: 14ch;
+  font-size: clamp(44px, 9vw, 124px);
+  font-stretch: 112%;
+}
+
+.welcome {
+  margin-top: 56px;
+  max-width: 760px;
+}
+
+.welcome__list {
+  margin: 24px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.welcome__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.welcome__list h3 {
+  font-size: 22px;
+}

@@ -1,0 +1,222 @@
+/* rubber gym floor: one tile of grey flecks, repeated */
+.floor {
+  background-color: var(--floor);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='140'%3E%3Cg fill='%23aeb8be' fill-opacity='.2'%3E%3Cpath d='M12 18l5-2 2 4-5 3zM58 9l3 1-1 4-4-2zM96 30l6 1-1 3-6 1zM141 14l4 3-3 3-4-3zM168 44l3-3 3 4-4 2zM30 52l4-1 1 5-4 1zM74 61l5 2-2 3-5-1zM118 57l3 4-4 2-2-4zM8 88l5 1-1 3-5-1zM50 97l3-3 4 3-4 3zM92 90l4 3-3 2-4-2zM133 94l5-2 1 4-5 1zM160 112l4 1-2 4-4-2zM26 122l3 3-4 2-2-3zM70 128l5-1 1 3-5 2zM112 124l3-3 3 4-4 1z'/%3E%3C/g%3E%3Cg fill='%2300000' fill-opacity='.25'%3E%3Cpath d='M40 30l4 2-3 3zM110 80l5 1-3 3zM150 70l3 3-5 1zM20 70l4-2 1 4zM85 110l4 1-3 4zM130 130l3-3 2 4zM64 36l4-2 1 3z'/%3E%3C/g%3E%3C/svg%3E");
+  color: var(--floor-ink);
+}
+
+.floor__muted {
+  color: var(--floor-muted);
+}
+
+.floor :focus-visible {
+  outline-color: var(--floor-ink);
+}
+
+.btn--floor {
+  border-color: var(--floor-ink);
+  background: var(--floor-ink);
+  color: #15181a;
+}
+
+.btn--floor:hover {
+  background: #d5dadd;
+  border-color: #d5dadd;
+}
+
+.btn--floor-quiet {
+  border-color: var(--floor-muted);
+  background: var(--floor);
+}
+
+.hero {
+  margin: -24px calc(var(--gutter) * -1) 0;
+  overflow: hidden;
+}
+
+.hero__head {
+  padding: 16px var(--gutter) 36px;
+}
+
+.hero__title {
+  font-size: clamp(60px, 13vw, 176px);
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  margin-left: -0.04em;
+}
+
+.hero__head p {
+  margin-top: 16px;
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.hero__floor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 32px;
+  padding: 28px var(--gutter);
+}
+
+.hero__lift {
+  font-size: clamp(22px, 2.8vw, 34px);
+  font-weight: 800;
+  font-stretch: 108%;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.hero__lift a {
+  text-decoration-thickness: 2px;
+}
+
+.hero__lift .num {
+  display: inline-block;
+  margin-left: 0.3em;
+}
+
+.week {
+  margin-top: 56px;
+}
+
+.week__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.week__days {
+  display: grid;
+  gap: 0;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: baseline;
+  gap: 2px 0;
+  padding: 18px 16px;
+  margin-inline: -16px;
+  border-top: 1px solid var(--line);
+}
+
+.day > * {
+  grid-column: 2;
+}
+
+.day__label {
+  grid-column: 1;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.day__name {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.day--today {
+  background: var(--surface);
+  border-radius: 6px;
+  border-color: transparent;
+}
+
+.day--today + .day {
+  border-color: transparent;
+}
+
+.day--today .day__label {
+  color: var(--ink);
+}
+
+.day--rest .day__name {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.day__list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day__list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 1.7;
+}
+
+.day__list .num {
+  white-space: nowrap;
+}
+
+.day__link {
+  justify-self: start;
+  margin-top: 6px;
+  padding: 8px 0;
+  font-weight: 700;
+}
+
+/* wide: the week side by side, rest days take half the room */
+@media (min-width: 1080px) {
+  .week__days {
+    grid-template-columns: var(--columns);
+    margin-inline: -16px;
+  }
+
+  .day {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    margin: 0;
+    padding: 18px 16px;
+    border: 0;
+  }
+
+  .day__name {
+    margin-top: 2px;
+  }
+
+  .day__list {
+    margin: 16px 0 12px;
+  }
+
+  .day__list li {
+    display: block;
+    margin-bottom: 10px;
+    line-height: 1.35;
+  }
+
+  .day__list .num {
+    display: block;
+  }
+
+  .day__link {
+    margin-top: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    margin-top: -12px;
+  }
+
+  .hero__head {
+    padding-bottom: 28px;
+  }
+
+  .hero__actions,
+  .hero__actions .btn {
+    width: 100%;
+  }
+}

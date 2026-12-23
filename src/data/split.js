@@ -1,4 +1,4 @@
-import { KEYS, load, save } from "../storage";
+import { KEYS, load, save } from "../storage.js";
 
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
@@ -18,7 +18,7 @@ export function getTodayKey() {
   return JS_DAYS[new Date().getDay()];
 }
 
-// Shape: { mon: { name: "Push", exercises: [{ id, name }] }, ... }
+// Shape: { mon: { name: "Push", exerciseIds: [id, ...] }, ... }
 function normalizeDay(value) {
   return {
     name: value?.name || "Rest",
@@ -35,4 +35,9 @@ export function loadSplit() {
 
 export function saveSplit(split) {
   return save(KEYS.split, split);
+}
+
+// Older sessions don't carry a name, so they borrow the day's current one.
+export function sessionName(session, split) {
+  return session.name ?? split[session.weekday]?.name ?? "Session";
 }

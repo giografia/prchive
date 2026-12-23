@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 // Slides list items from their old position to their new one
 // whenever the list changes (move, add, remove).
-export default function useFlipList(listRef, duration = 700) {
+export default function useFlipList(listRef, duration = 300) {
   const previous = useRef(new Map());
 
   useLayoutEffect(() => {
@@ -12,6 +12,7 @@ export default function useFlipList(listRef, duration = 700) {
       return;
     }
 
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const next = new Map();
     for (const el of list.children) {
       const key = el.dataset.flipKey;
@@ -19,7 +20,7 @@ export default function useFlipList(listRef, duration = 700) {
       next.set(key, top);
 
       const before = previous.current.get(key);
-      if (before !== undefined && before !== top) {
+      if (!still && before !== undefined && before !== top) {
         el.animate(
           [
             { transform: `translateY(${before - top}px)` },

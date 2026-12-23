@@ -1,0 +1,52 @@
+.session-editor {
+  display: grid;
+  gap: 36px;
+  max-width: 560px;
+}
+
+.session-editor__date {
+  max-width: 220px;
+}
+
+.session-editor fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.session-editor legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.session-editor__set {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.session-editor__set .icon-btn {
+  grid-area: 1 / 2;
+}
+
+.session-editor__row {
+  grid-column: 1;
+  display: grid;
+  grid-template-columns: minmax(84px, 1fr) 88px auto 72px;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-editor__row .field {
+  text-align: center;
+  font-weight: 700;
+}
+
+.session-editor__actions {
+  display: flex;
+  gap: 8px;
+}
