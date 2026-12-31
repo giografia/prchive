@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
 import { useAppData } from "../context/useAppData";
 import { useRestTimer } from "../hooks/useRestTimer";
 import RestBar from "./RestBar";
 import RestSettings from "./RestSettings";
+import Icon from "./Icon";
+import PageLink from "./PageLink";
+import Plate from "./Plate";
+import Magnet from "./reactbits/Magnet";
+import ClickSpark from "./reactbits/ClickSpark";
 import { useGrid } from "../hooks/useGrid";
 import { clearDraft, loadDraft, saveDraft } from "../data/logDraft";
 import {
@@ -12,6 +16,10 @@ import {
   kgToDisplay,
   todayISO,
 } from "../data/sessions";
+import { describeExercises, plateLabel, toneFor } from "../data/plates";
+import { isBetter, topSet } from "../data/stats";
+import { gsap, reducedMotion, useGSAP } from "../utils/motion";
+import useReveal from "../utils/useReveal";
 import "./LogForm.css";
 
 const DEFAULT_ROWS = 2;
@@ -92,6 +100,21 @@ function buildEntries(exerciseIds, sets, unilateralById, bodyweightById) {
     .filter((entry) => entry.sets.length > 0);
 }
 
+// Best working set ticked off so far in this session
+function bestDone(rows, unilateral, bodyweight) {
+  return topSet(
+    rows
+      .filter((row) => !row.warmup)
+      .flatMap((row) => (unilateral ? [row.left, row.right] : [row]))
+      .filter((s) => s.done)
+      .map((s) => toSaved(s, bodyweight))
+      .filter(Boolean),
+  );
+}
+
+const flat = (set) =>
+  isSided(set) ? [set.left, set.right].filter(Boolean) : [set];
+
 // Matches a row with the same kind of set from last time
 // (warmup with warmup, working set with working set).
 function prevFor(previous, rows, i) {
@@ -100,10 +123,13 @@ function prevFor(previous, rows, i) {
   return previous.filter((p) => !!p.warmup === warm)[k];
 }
 
-export default function LogForm({ day, onFinished }) {
-  const { split, exercises, sessions, unit, addSession } = useAppData();
+export default function LogForm({ day, dayName, direction, onFinished }) {
+  const data = useAppData();
+  const { split, exercises, sessions, unit, addSession } = data;
   const exerciseIds = split[day].exerciseIds;
-  const nameById = Object.fromEntries(exercises.map((ex) => [ex.id, ex.name]));
+  const infoById = Object.fromEntries(
+    describeExercises(exerciseIds, data).map((info) => [info.id, info]),
+  );
   const unilateralById = Object.fromEntries(
     exercises.map((ex) => [ex.id, !!ex.unilateral]),
   );
@@ -113,6 +139,28 @@ export default function LogForm({ day, onFinished }) {
   const rest = useRestTimer();
   const gridRef = useRef(null);
   useGrid(gridRef, day);
+
+  // choosing another day slides its session in from that side
+  const rootRef = useRef(null);
+  useGSAP(
+    () => {
+      if (!direction || !rootRef.current || reducedMotion()) return;
+      gsap.from(rootRef.current, {
+        x: direction * 120,
+        opacity: 0,
+        duration: 0.5,
+        ease: "expo.out",
+        clearProps: "transform,opacity",
+      });
+    },
+    { dependencies: [] },
+  );
+  useReveal(gridRef, ".log-form__exercise");
+
+  // the row that was added last, so only that one animates
+  const [added, setAdded] = useState(null);
+  const addedClass = (id, i) =>
+    added === `${id}-${i}` ? " log-form__new" : "";
 
   const [sets, setSets] = useState(() => {
     const saved = loadDraft(day, todayISO());
@@ -160,12 +208,14 @@ export default function LogForm({ day, onFinished }) {
     }));
   }
   function addSet(id) {
+    setAdded(`${id}-${sets[id].length}`);
     setSets((prev) => ({
       ...prev,
       [id]: [...prev[id], emptySet(unilateralById[id])],
     }));
   }
   function addWarmup(id) {
+    setAdded(`${id}-${sets[id].filter((s) => s.warmup).length}`);
     setSets((prev) => {
       const rows = prev[id];
       let at = 0;
@@ -175,6 +225,7 @@ export default function LogForm({ day, onFinished }) {
     });
   }
   function removeSet(id, index) {
+    setAdded(null);
     setSets((prev) => ({
       ...prev,
       [id]: prev[id].filter((_, i) => i !== index),
@@ -194,12 +245,24 @@ export default function LogForm({ day, onFinished }) {
     bodyweightById,
   );
 
+  const setCount = entries.reduce((sum, entry) => sum + entry.sets.length, 0);
+
   function finish() {
     if (entries.length === 0) return;
     rest.skip();
     addSession({ date: todayISO(), weekday: day, entries });
     clearDraft(day);
-    onFinished();
+
+    // an exercise logged for the first time sets a baseline, not a record
+    const records = entries.flatMap((entry) => {
+      const info = infoById[entry.exerciseId];
+      const best = topSet(
+        entry.sets.filter((set) => !set.warmup).flatMap(flat),
+      );
+      if (!best || !info.best || !isBetter(best, info.best)) return [];
+      return [{ ...info, best, tone: toneFor(best, info.bodyweight) }];
+    });
+    onFinished({ records, setCount });
   }
 
   function renderInputs(id, i, set, side) {
@@ -235,7 +298,7 @@ export default function LogForm({ day, onFinished }) {
   function renderCheck(id, i, set, side = null) {
     const target = side ? set[side] : set;
     const label = side ? `Set ${i + 1} ${side}` : `Set ${i + 1}`;
-    return (
+    const button = (
       <button
         type="button"
         className={
@@ -246,8 +309,25 @@ export default function LogForm({ day, onFinished }) {
         aria-pressed={target.done}
         aria-label={`${label} done, start rest timer`}
       >
-        ✓
+        <Icon name="check" />
       </button>
+    );
+    // a puff of chalk when a set gets ticked off
+    return (
+      <ClickSpark
+        className="log-form__spark"
+        disabled={target.done || !isFilled(target, bodyweightById[id])}
+        sparkColor="#a5b1b8"
+        shape="dot"
+        sparkCount={12}
+        sparkSize={5}
+        sparkRadius={34}
+        gravity={0.35}
+        randomness={0.8}
+        duration={550}
+      >
+        {button}
+      </ClickSpark>
     );
   }
 
@@ -263,11 +343,11 @@ export default function LogForm({ day, onFinished }) {
     return sets[id].length > 2 || sets[id][i].warmup ? (
       <button
         type="button"
-        className="log-form__remove"
+        className="log-form__remove icon-btn"
         onClick={() => removeSet(id, i)}
         aria-label={`Remove set ${i + 1}`}
       >
-        ✕
+        <Icon name="close" size={16} />
       </button>
     ) : (
       <span />
@@ -276,30 +356,57 @@ export default function LogForm({ day, onFinished }) {
 
   if (exerciseIds.length === 0) {
     return (
-      <p className="log-form__empty">
-        Nothing planned for this day. <Link to="/split">Edit your split</Link>{" "}
-        to add exercises.
+      <p className="empty-note log-form__empty">
+        Nothing planned for this day.{" "}
+        <PageLink to="/split">Edit your split</PageLink> to add exercises.
       </p>
     );
   }
   return (
     <div
+      ref={rootRef}
       className={
         "log-form" + (rest.endsAt !== null ? " log-form--resting" : "")
       }
     >
-      <RestSettings seconds={rest.seconds} onChange={rest.changeSeconds} />
+      <div className="log-form__top">
+        <h2 className="log-form__day">{dayName}</h2>
+        <RestSettings seconds={rest.seconds} onChange={rest.changeSeconds} />
+      </div>
 
       <div className="log-form__cards" ref={gridRef}>
         {exerciseIds.map((id) => {
           const previous = getPreviousSets(sessions, id);
           const uni = unilateralById[id];
           const bw = !!bodyweightById[id];
+          const { name, best } = infoById[id];
+          const done = bestDone(sets[id], uni, bw);
+          const beaten = !!done && !!best && isBetter(done, best);
+          const shown = beaten || !best ? done : best;
           return (
             <section key={id} className="log-form__exercise">
-              <h2 className="log-form__name">
-                {nameById[id] ?? "Unknown exercise"}
-              </h2>
+              <div className="log-form__title">
+                <Plate
+                  tone={toneFor(shown, bw)}
+                  label={plateLabel(shown, bw, unit)}
+                  size={52}
+                />
+                <div>
+                  <h3 className="log-form__name">{name}</h3>
+                  <p
+                    className={
+                      "log-form__best" + (beaten ? " log-form__best--new" : "")
+                    }
+                    aria-live="polite"
+                  >
+                    {beaten
+                      ? "New record"
+                      : best
+                        ? "Best so far"
+                        : "First time logging this"}
+                  </p>
+                </div>
+              </div>
 
               <div
                 className={
@@ -314,18 +421,18 @@ export default function LogForm({ day, onFinished }) {
                   {bw ? "Extra" : "Weight"} ({unit})
                 </span>
                 <span>Reps</span>
-                <span />
-                <span />
+                <span className="visually-hidden">Done</span>
               </div>
 
               {sets[id].map((set, i) =>
                 uni ? (
-                  <div key={i} className="log-form__set">
+                  <div key={i} className={"log-form__set" + addedClass(id, i)}>
                     {SIDES.map((side) => (
                       <div
                         key={side}
                         className={
                           "log-form__row log-form__row--sided" +
+                          (set[side].done ? " log-form__row--done" : "") +
                           (set.warmup ? " log-form__row--warmup" : "")
                         }
                       >
@@ -348,11 +455,12 @@ export default function LogForm({ day, onFinished }) {
                         ) : (
                           <button
                             type="button"
-                            className="log-form__copy"
+                            className="log-form__copy icon-btn"
                             onClick={() => copyLeftToRight(id, i)}
                             aria-label={`Set ${i + 1} copy left to right`}
+                            title="Copy from left"
                           >
-                            L→R
+                            <Icon name="copy" size={16} />
                           </button>
                         )}
                       </div>
@@ -363,6 +471,8 @@ export default function LogForm({ day, onFinished }) {
                     key={i}
                     className={
                       "log-form__row" +
+                      addedClass(id, i) +
+                      (set.done ? " log-form__row--done" : "") +
                       (set.warmup ? " log-form__row--warmup" : "")
                     }
                   >
@@ -385,17 +495,19 @@ export default function LogForm({ day, onFinished }) {
               <div className="log-form__actions">
                 <button
                   type="button"
-                  className="log-form__add"
+                  className="log-form__add btn btn--quiet"
                   onClick={() => addSet(id)}
                 >
-                  + Add set
+                  <Icon name="plus" size={16} />
+                  Add set
                 </button>
                 <button
                   type="button"
-                  className="log-form__add"
+                  className="log-form__add btn btn--quiet"
                   onClick={() => addWarmup(id)}
                 >
-                  + Warmup
+                  <Icon name="plus" size={16} />
+                  Add warmup
                 </button>
               </div>
             </section>
@@ -403,21 +515,34 @@ export default function LogForm({ day, onFinished }) {
         })}
       </div>
 
-      <button
-        type="button"
-        className="log-form__finish"
-        onClick={finish}
-        disabled={entries.length === 0}
-      >
-        Finish session
-      </button>
+      <div className="log-form__end">
+        <Magnet
+          wrapperClassName="magnet log-form__magnet"
+          padding={60}
+          magnetStrength={6}
+          disabled={entries.length === 0}
+        >
+          <button
+            type="button"
+            className="log-form__finish btn"
+            onClick={finish}
+            disabled={entries.length === 0}
+          >
+            Finish session
+          </button>
+        </Magnet>
+        <p>
+          {setCount === 0
+            ? "Fill in at least one set to finish."
+            : `${setCount} ${setCount === 1 ? "set" : "sets"} will be saved.`}
+        </p>
+      </div>
 
       {rest.endsAt !== null && (
         <RestBar
           key={rest.startedAt}
           startedAt={rest.startedAt}
           endsAt={rest.endsAt}
-          mode={rest.mode}
           onShift={rest.shift}
           onSkip={rest.skip}
         />

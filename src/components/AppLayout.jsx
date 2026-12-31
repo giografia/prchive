@@ -1,24 +1,28 @@
-import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { useLayoutEffect, useRef, useState } from "react";
+import { NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
+import { useRef, useState } from "react";
+import { motion } from "motion/react";
 import { useAppData } from "../context/useAppData";
 import { getReminder } from "../data/subscription";
+import { cursorEffects, gsap, reducedMotion, useGSAP } from "../utils/motion";
+import { markNavigation } from "../utils/viewTransition";
+import Backdrop from "./Backdrop";
+import PageLink from "./PageLink";
 import RenewalPopup from "./RenewalPopup";
+import Icon from "./Icon";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
+import UnitToggle from "./UnitToggle";
 import "./AppLayout.css";
 
 const tabs = [
-  { to: "/split", label: "Split" },
-  { to: "/log", label: "Log" },
-  { to: "/progress", label: "Progress" },
-  { to: "/subscription", label: "Subscription" },
+  { to: "/split", label: "Split", icon: "split" },
+  { to: "/log", label: "Log", icon: "log" },
+  { to: "/progress", label: "Progress", icon: "progress" },
+  { to: "/subscription", label: "Subscription", icon: "subscription" },
 ];
 
 export default function AppLayout() {
   const { pathname } = useLocation();
-  const navRef = useRef(null);
-  const placedOnce = useRef(false);
-  const [pill, setPill] = useState(null);
   const [splitPath, setSplitPath] = useState("/split");
   const onSplit = pathname === "/split" || pathname.startsWith("/split/");
   if (onSplit && pathname !== splitPath) setSplitPath(pathname);
@@ -26,72 +30,74 @@ export default function AppLayout() {
   const reminder = getReminder(subscription);
   const [popupOpen, setPopupOpen] = useState(() => reminder !== null);
 
-  useLayoutEffect(() => {
-    function place() {
-      const active = navRef.current?.querySelector(".nav-tab.active");
-      if (!active) {
-        //if no tab matches, hide the button
-        setPill((prev) => prev && { ...prev, visible: false });
-        return;
-      }
-      setPill({
-        x: active.offsetLeft,
-        y: active.offsetTop,
-        w: active.offsetWidth,
-        h: active.offsetHeight,
-        visible: true,
-        animate: placedOnce.current, // first placement snaps into place, others slide
+  const railRef = useRef(null);
+
+  // The floor in the sidebar trails behind the page as you scroll,
+  // and the flecks near the cursor light up
+  useGSAP(
+    (context, contextSafe) => {
+      if (reducedMotion()) return;
+      const rail = railRef.current;
+      const shift = gsap.quickTo(rail, "--floor", {
+        duration: 0.8,
+        ease: "power3.out",
       });
-      placedOnce.current = true;
-    }
-    place();
-    window.addEventListener("resize", place);
-    document.fonts?.ready.then(place); //re-measure after fonts are loaded
-    return () => window.removeEventListener("resize", place);
-  }, [pathname]);
+      const onScroll = contextSafe(() => shift(window.scrollY * -0.35));
+      const onMove = (e) => {
+        const box = rail.getBoundingClientRect();
+        rail.style.setProperty("--mx", `${e.clientX - box.left}px`);
+        rail.style.setProperty("--my", `${e.clientY - box.top}px`);
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+      if (cursorEffects()) rail.addEventListener("pointermove", onMove);
+      return () => {
+        window.removeEventListener("scroll", onScroll);
+        rail.removeEventListener("pointermove", onMove);
+      };
+    },
+    { scope: railRef },
+  );
 
   return (
-    <>
-      <header className="app-header">
-        <Link to="/" className="logo-link" aria-label="PRchive home">
+    <div className="shell">
+      <Backdrop />
+      <header className="rail" ref={railRef}>
+        <PageLink to="/split" className="rail__logo" aria-label="PRchive home">
           <Logo />
-        </Link>
-        <nav className="app-nav" ref={navRef}>
-          <span
-            className={"nav-pill" + (pill?.animate ? " animate" : "")}
-            aria-hidden="true"
-            style={
-              pill
-                ? {
-                    width: pill.w,
-                    height: pill.h,
-                    transform: `translate(${pill.x}px, ${pill.y}px)`,
-                    opacity: pill.visible ? 1 : 0,
-                  }
-                : { opacity: 0 }
-            }
-          />
+        </PageLink>
+        <nav className="rail__nav" aria-label="Main">
           {tabs.map((tab) => {
-            const isSplitTab = tab.to === "/split";
+            const active = pathname.startsWith(tab.to);
             return (
               <NavLink
                 key={tab.to}
-                to={isSplitTab ? splitPath : tab.to}
-                className={({ isActive }) =>
-                  "nav-tab" +
-                  ((isSplitTab ? onSplit : isActive) ? " active" : "")
-                }
+                to={tab.to === "/split" ? splitPath : tab.to}
+                viewTransition
+                onClick={() => markNavigation(pathname, tab.to)}
+                className={"rail__tab" + (active ? " active" : "")}
               >
-                {tab.label}
+                {active && (
+                  <motion.span
+                    layoutId="rail-active"
+                    className="rail__active"
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                  />
+                )}
+                <Icon name={tab.icon} />
+                <span>{tab.label}</span>
               </NavLink>
             );
           })}
         </nav>
-        <ThemeToggle />
+        <div className="rail__tools">
+          <UnitToggle />
+          <ThemeToggle />
+        </div>
       </header>
-      <main className="app-main">
+      <main className="main">
         <Outlet />
       </main>
+      <ScrollRestoration />
       {popupOpen && reminder && (
         <RenewalPopup
           reminder={reminder}
@@ -99,6 +105,6 @@ export default function AppLayout() {
           onClose={() => setPopupOpen(false)}
         />
       )}
-    </>
+    </div>
   );
 }

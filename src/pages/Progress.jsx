@@ -1,11 +1,25 @@
+import { Suspense, lazy, useRef } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import StatCard from "../components/StatCard";
-import StrengthChart from "../components/StrengthChart";
-import UnitToggle from "../components/UnitToggle";
+import Plate, { BigPlate } from "../components/Plate";
+import PageLink from "../components/PageLink";
+import CountUp from "../components/reactbits/CountUp";
 import { useAppData } from "../context/useAppData";
 import { kgToDisplay } from "../data/sessions";
+import {
+  PLATE_TONES,
+  formatSet,
+  nextTone,
+  normalizeName,
+  plateLabel,
+  toneFor,
+} from "../data/plates";
 import { getHistory, getLastLoggedExerciseId, getStats } from "../data/stats";
+import { cursorEffects, gsap, reducedMotion, useGSAP } from "../utils/motion";
+import useReveal from "../utils/useReveal";
 import "./Progress.css";
+
+// The chart library is heavy, so it loads after the rest of the page
+const StrengthChart = lazy(() => import("../components/StrengthChart"));
 
 function parseISO(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -41,11 +55,81 @@ function mergeSides(left, right) {
   );
 }
 
-const normalize = (name) =>
-  (name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+// The plate rolls in from the right and stops with its number upright.
+// Scrolling rolls it away again, and it tilts towards the cursor.
+function Record({ children, tone }) {
+  const ref = useRef(null);
+  useGSAP(
+    (context, contextSafe) => {
+      if (reducedMotion()) return;
+      const record = ref.current;
+      const holder = record.querySelector(".record__plate");
+      const tilt = record.querySelector(".record__tilt");
+      const plate = record.querySelector(".plate--big");
+      const radius = holder.offsetWidth / 2;
+      const turn = (distance) => (distance / radius) * (180 / Math.PI);
+
+      const distance = record.offsetWidth - holder.offsetLeft;
+      gsap.from(plate, {
+        x: distance,
+        rotation: turn(distance),
+        duration: 1.1,
+        ease: "power4.out",
+        clearProps: "transform",
+      });
+
+      const away = { trigger: record, start: "top top", scrub: 0.4 };
+      gsap.to(holder, {
+        x: radius * 1.4,
+        rotation: turn(radius * 1.4),
+        ease: "none",
+        scrollTrigger: { ...away, end: "bottom top" },
+      });
+      gsap.to(".record__text", {
+        y: 50,
+        ease: "none",
+        scrollTrigger: { ...away, end: "bottom top" },
+      });
+
+      if (!cursorEffects()) return;
+      const to = (prop) =>
+        gsap.quickTo(tilt, prop, { duration: 0.6, ease: "power3.out" });
+      gsap.set(tilt, { transformPerspective: 700 });
+      const rotationX = to("rotationX");
+      const rotationY = to("rotationY");
+      const onMove = contextSafe((e) => {
+        const box = tilt.getBoundingClientRect();
+        const x = (e.clientX - box.left - box.width / 2) / record.offsetWidth;
+        const y = (e.clientY - box.top - box.height / 2) / record.offsetHeight;
+        rotationY(x * 34);
+        rotationX(y * -34);
+        tilt.style.setProperty("--shine-x", `${50 + x * 90}%`);
+        tilt.style.setProperty("--shine-y", `${50 + y * 90}%`);
+      });
+      const onLeave = contextSafe(() => {
+        rotationX(0);
+        rotationY(0);
+      });
+      record.addEventListener("pointermove", onMove);
+      record.addEventListener("pointerleave", onLeave);
+      return () => {
+        record.removeEventListener("pointermove", onMove);
+        record.removeEventListener("pointerleave", onLeave);
+      };
+    },
+    { scope: ref },
+  );
+  return (
+    <div className="record" data-tone={tone} ref={ref}>
+      {children}
+    </div>
+  );
+}
 
 export default function Progress() {
   const { exerciseId } = useParams();
+  const pageRef = useRef(null);
+  useReveal(pageRef, ".strength-chart, .progress__key li", [exerciseId]);
   const { exercises, sessions, unit, split } = useAppData();
 
   //ids of every exercise that is in at least one day of the split
@@ -57,7 +141,7 @@ export default function Progress() {
   const groups = [];
   const byKey = new Map();
   for (const ex of exercises) {
-    const key = normalize(ex.name);
+    const key = normalizeName(ex.name);
     if (!key) continue;
     let group = byKey.get(key);
     if (!group) {
@@ -118,94 +202,158 @@ export default function Progress() {
     : history.map((h) => ({
         label: shortDate(h.date),
         fullDate: longDate(h.date),
+        isRecord: h.sessionId === stats.pr.sessionId,
         weight: bw ? h.reps : kgToDisplay(h.kg, unit),
         reps: h.reps,
         extra: kgToDisplay(h.kg, unit),
       }));
 
-  const fmt = (set) =>
-    bw
-      ? set.kg > 0
-        ? `+${kgToDisplay(set.kg, unit)} ${unit} × ${set.reps}`
-        : `${set.reps} reps`
-      : `${kgToDisplay(set.kg, unit)} ${unit} × ${set.reps}`;
+  const fmt = (set) => formatSet(set, bw, unit);
+  const tone = toneFor(stats?.pr, bw);
+  const next = stats && !bw ? nextTone(stats.pr) : null;
+  const toNext = next && kgToDisplay(next.fromKg - stats.pr.kg, unit);
   const change = !stats
     ? 0
     : bw
       ? stats.current.reps - stats.first.reps
       : kgToDisplay(stats.changeKg, unit);
 
-  return (
-    <section className="progress">
-      <header className="progress__header">
-        <div>
-          <p className="page-eyebrow">Progress</p>
-          <h1>{selected ? selected.name : "Progress"}</h1>
-        </div>
-        <UnitToggle />
-      </header>
-
-      {!selected ? (
-        <p className="progress__empty">
-          Nothing to chart yet. <Link to="/log">Log a session</Link> and your
-          progress shows up here.
+  if (!selected) {
+    return (
+      <section>
+        <header className="page-head">
+          <h1 className="page-title">Progress</h1>
+        </header>
+        <p className="empty-note">
+          Nothing to chart yet. <PageLink to="/log">Log a session</PageLink> and
+          your progress shows up here.
         </p>
-      ) : (
-        <>
-          <div
-            className="progress__picker"
-            role="group"
-            aria-label="Choose exercise"
-          >
-            {visible.map((g) => (
+      </section>
+    );
+  }
+
+  return (
+    <section className="progress" ref={pageRef}>
+      <div className="progress__layout">
+        <nav className="progress__picker" aria-label="Choose exercise">
+          {visible.map((g) => {
+            const { pr } = getStats(getHistory(sessions, g.ids));
+            return (
               <Link
                 key={g.linkId}
+                preventScrollReset
                 to={`/progress/${g.linkId}`}
-                className={"progress__chip" + (g === selected ? " active" : "")}
+                className={
+                  "progress__option" + (g === selected ? " active" : "")
+                }
                 aria-current={g === selected ? "page" : undefined}
               >
+                <Plate
+                  tone={toneFor(pr, g.bodyweight)}
+                  label={plateLabel(pr, g.bodyweight, unit)}
+                  size={42}
+                />
                 {g.name}
               </Link>
-            ))}
-          </div>
+            );
+          })}
+        </nav>
 
-          <div className="progress__stats">
-            <StatCard
-              label="Current"
-              value={fmt(stats.current)}
-              note={shortDate(stats.current.date)}
-            />
-            <StatCard
-              label="Change"
-              value={
-                stats.sessionCount < 2
-                  ? "-"
-                  : `${change > 0 ? "+" : ""}${change} ${bw ? "reps" : unit}`
-              }
-              note="since first session"
-              tone={change > 0 ? "positive" : undefined}
-            />
-            <StatCard
-              label="Personal record"
-              value={fmt(stats.pr)}
-              note={shortDate(stats.pr.date)}
-            />
-          </div>
+        <div>
+          <Record key={selected.linkId} tone={tone}>
+            <div className="record__text">
+              <h1 className="record__name">{selected.name}</h1>
+              <p className="record__best">
+                Your record is <strong>{fmt(stats.pr)}</strong>, set on{" "}
+                {shortDate(stats.pr.date)}.
+              </p>
+            </div>
+            <div className="record__plate">
+              <div className="record__tilt">
+                <BigPlate
+                  tone={tone}
+                  label={plateLabel(stats.pr, bw, unit)}
+                  caption={bw && !(stats.pr.kg > 0) ? "reps" : unit}
+                />
+              </div>
+            </div>
+            <dl className="record__facts">
+              <div>
+                <dt>Last session</dt>
+                <dd>
+                  {fmt(stats.current)}
+                  <small>{shortDate(stats.current.date)}</small>
+                </dd>
+              </div>
+              {stats.sessionCount > 1 && (
+                <div>
+                  <dt>Since you started</dt>
+                  <dd>
+                    <CountUp
+                      to={change}
+                      prefix={change > 0 ? "+" : ""}
+                      suffix={` ${bw ? "reps" : unit}`}
+                      duration={0.8}
+                      easing="expo"
+                    />
+                    <small>in {stats.sessionCount} sessions</small>
+                  </dd>
+                </div>
+              )}
+              {next && (
+                <div>
+                  <dt>Next plate</dt>
+                  <dd>
+                    {toNext} {unit} to go
+                    <small>
+                      {next.tone} at {kgToDisplay(next.fromKg, unit)} {unit}
+                    </small>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </Record>
 
-          <StrengthChart
-            data={data}
-            unit={unit}
-            sided={sided}
-            bodyweight={bw}
-          />
+          <Suspense fallback={<div className="progress__chart-loading" />}>
+            <StrengthChart
+              data={data}
+              unit={unit}
+              sided={sided}
+              bodyweight={bw}
+              tone={tone}
+            />
+          </Suspense>
 
           {stats.sessionCount < 2 && (
             <p className="progress__hint">
               Log one more session with this exercise to see a trend.
             </p>
           )}
-        </>
-      )}
+
+          <ul className="progress__key" aria-label="What plate colours mean">
+            {PLATE_TONES.map(({ tone, fromKg }, i) => (
+              <li key={tone}>
+                <span
+                  className="progress__swatch"
+                  data-tone={tone}
+                  aria-hidden="true"
+                />
+                {i === 0
+                  ? `Under ${kgToDisplay(PLATE_TONES[1].fromKg, unit)} ${unit}`
+                  : `${kgToDisplay(fromKg, unit)} ${unit} and up`}
+              </li>
+            ))}
+            <li>
+              <span
+                className="progress__swatch"
+                data-tone="iron"
+                aria-hidden="true"
+              />
+              Bodyweight
+            </li>
+          </ul>
+        </div>
+      </div>
     </section>
   );
 }

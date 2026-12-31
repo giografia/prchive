@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { formatRenewal } from "../data/subscription";
 import "./RenewalPopup.css";
@@ -25,48 +25,37 @@ function getCopy({ daysLeft, level }, date) {
 export default function RenewalPopup({ reminder, date, onClose }) {
   const copy = getCopy(reminder, formatRenewal(date));
 
+  const ref = useRef(null);
+
+  // a native dialog keeps focus inside and closes on Escape by itself
   useEffect(() => {
-    function onKey(e) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
 
   return (
-    <div
-      className="renewal-popup__overlay"
+    <dialog
+      ref={ref}
+      className="renewal-popup"
+      aria-labelledby="renewal-popup-title"
+      onCancel={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div
-        className={`renewal-popup renewal popup--${reminder.level}`}
-        role="dialog"
-        aria-model="true"
-        aria-labelledby="renewal-popup-title"
-      >
-        <p className="renewal-popup__eyebrow">Subscription reminder</p>
+      <div className="renewal-popup__content">
         <h2 id="renewal-popup-title" className="renewal-popup__title">
           {copy.title}
         </h2>
         <p className="renewal-popup__body">{copy.body}</p>
         <div className="renewal-popup__actions">
-          <button
-            type="button"
-            className="renewal-popup__primary"
-            onClick={onClose}
-            autoFocus
-          >
+          <button type="button" className="btn" onClick={onClose} autoFocus>
             Got it
           </button>
-          <Link
-            to="/subscription"
-            className="renewal-popup__secondary"
-            onClick={onClose}
-          >
+          <Link to="/subscription" className="btn btn--quiet" onClick={onClose}>
             Open subscription
           </Link>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

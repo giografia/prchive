@@ -1,91 +1,71 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useSearchParams } from "react-router";
 import LogForm from "../components/LogForm";
-import UnitToggle from "../components/UnitToggle";
+import SessionResult from "../components/SessionResult";
+import RubberSegment from "../components/reactbits/RubberSegment";
 import { useAppData } from "../context/useAppData";
 import { DAYS, DAY_LABELS, getTodayKey } from "../data/split";
 import "./Log.css";
 
 export default function Log() {
-  const { sessions } = useAppData();
+  const { sessions, split } = useAppData();
+  const [params, setParams] = useSearchParams();
   const today = getTodayKey();
-  const [day, setDay] = useState(today);
-  const [justSaved, setJustSaved] = useState(false);
-  const daysRef = useRef(null);
-  const placedOnce = useRef(false);
-  const [pill, setPill] = useState(null);
+  const asked = params.get("day");
+  const day = DAYS.includes(asked) ? asked : today;
+  const [result, setResult] = useState(null);
+  const [direction, setDirection] = useState(0);
 
-  useLayoutEffect(() => {
-    function place() {
-      const active = daysRef.current?.querySelector(".log__day.active");
-      if (!active) return;
-      setPill({
-        x: active.offsetLeft,
-        y: active.offsetTop,
-        w: active.offsetWidth,
-        h: active.offsetHeight,
-        animate: placedOnce.current,
-      });
-      placedOnce.current = true;
-    }
-    place();
-    window.addEventListener("resize", place);
-    document.fonts?.ready.then(place);
-    return () => window.removeEventListener("resize", place);
-  }, [day]);
+  function chooseDay(next) {
+    setDirection(Math.sign(DAYS.indexOf(next) - DAYS.indexOf(day)));
+    setParams({ day: next }, { replace: true, preventScrollReset: true });
+    setResult(null);
+  }
 
   return (
     <section className="log">
-      <header className="log__header">
-        <div>
-          <p className="page-eyebrow">Log session</p>
-          <h1 className="page-title">Log session</h1>
-        </div>
-        <UnitToggle />
+      <header className="page-head">
+        <h1 className="page-title">Log session</h1>
       </header>
 
-      <div
-        className="log__days"
-        role="group"
-        aria-label="Choose day"
-        ref={daysRef}
-      >
-        <span
-          className={"log__pill" + (pill?.animate ? " animate" : "")}
-          aria-hidden="true"
-          style={
-            pill
-              ? {
-                  width: pill.w,
-                  height: pill.h,
-                  transform: `translate(${pill.x}px, ${pill.y}px)`,
-                }
-              : { opacity: 0 }
-          }
-        />
-        {DAYS.map((d) => (
-          <button
-            key={d}
-            type="button"
-            className={"log__day" + (d === day ? " active" : "")}
-            aria-pressed={d === day}
-            aria-label={DAY_LABELS[d]}
-            onClick={() => {
-              setDay(d);
-              setJustSaved(false);
-            }}
-          >
-            {d}
-            {d === today && <span className="log__today" />}
-          </button>
-        ))}
-      </div>
+      {result && <SessionResult result={result} />}
 
-      {justSaved && <p className="log__saved">Session saved.</p>}
+      <RubberSegment
+        className="log__days"
+        aria-label="Choose day"
+        items={DAYS.map((d) => ({
+          value: d,
+          label: (
+            <>
+              <span aria-hidden="true">{DAY_LABELS[d].slice(0, 3)}</span>
+              <span className="visually-hidden">
+                {DAY_LABELS[d]}
+                {d === today ? ", today" : ""}
+              </span>
+              {d === today && <span className="log__today" />}
+            </>
+          ),
+        }))}
+        value={day}
+        onChange={chooseDay}
+        size="lg"
+        radius={14}
+        trackColor="var(--panel)"
+        thumbColor="var(--solid)"
+        textColor="var(--text)"
+        activeTextColor="var(--on-solid)"
+      />
 
       <LogForm
         key={`${day}-${sessions.length}`}
         day={day}
-        onFinished={() => setJustSaved(true)}
+        direction={direction}
+        dayName={split[day].name}
+        onFinished={(next) => {
+          setDirection(0);
+          setResult(next);
+          window.scrollTo({ top: 0 });
+        }}
       />
     </section>
   );

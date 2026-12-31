@@ -46,10 +46,10 @@ export default function DayEditor({ day }) {
   }
 
   return (
-    <div className="day-editor">
-      <p className="day-editor__day">{DAY_LABELS[day]}</p>
+    <div className="day-editor" style={{ "--day": `day-${day}` }}>
+      <h2 className="day-editor__day">{DAY_LABELS[day]}</h2>
       <input
-        className="day-editor__name"
+        className="field day-editor__name"
         value={name}
         onChange={(e) => renameDay(day, e.target.value)}
         onBlur={() => {
@@ -59,7 +59,7 @@ export default function DayEditor({ day }) {
         aria-label={`${DAY_LABELS[day]} name`}
       />
       {exerciseIds.length === 0 ? (
-        <p className="day-editor__empty">
+        <p className="empty-note">
           No exercises, this is a rest day. Make sure to eat enough protein!
         </p>
       ) : (
@@ -84,12 +84,15 @@ export default function DayEditor({ day }) {
       )}
       <form className="day-editor__add" onSubmit={handleAdd}>
         <input
+          className="field"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Add exercise"
           aria-label={`Add exercise to ${DAY_LABELS[day]}`}
         />
-        <button type="submit">Add</button>
+        <button type="submit" className="btn btn--quiet">
+          Add
+        </button>
       </form>
     </div>
   );

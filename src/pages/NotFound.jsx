@@ -1,14 +1,18 @@
-import { Link } from "react-router";
+import Barbell from "../components/Barbell";
+import PageLink from "../components/PageLink";
 import "./NotFound.css";
 
 export default function NotFound() {
   return (
-    <>
-      <p className="page-eyebrow">404</p>
+    <section className="notfound">
+      <Barbell items={[]} />
       <h1 className="page-title">Page not found</h1>
-      <Link to="/split" className="notfound-link">
-        Back to Split
-      </Link>
-    </>
+      <p className="empty-note">
+        Nothing is loaded at this address. Your split and sessions are safe.
+      </p>
+      <PageLink to="/split" className="btn">
+        Back to split
+      </PageLink>
+    </section>
   );
 }

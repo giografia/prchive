@@ -1,28 +1,16 @@
 import "./Logo.css";
 
+// A loaded sleeve, the same drawing as on the week page
 export default function Logo() {
   return (
     <span className="logo">
-      <svg
-        aria-hidden="true"
-        width="40"
-        height="40"
-        viewBox="280 60 120 120"
-        fill="none"
-        stroke="var(--accent-text)"
-        strokeWidth="9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <g transform="rotate(-35 340 120)">
-          <path d="M318 120 H362" />
-          <rect x="300" y="96" width="18" height="48" rx="5" />
-          <rect x="362" y="96" width="18" height="48" rx="5" />
-          <rect x="288" y="106" width="12" height="28" rx="4" />
-          <rect x="380" y="106" width="12" height="28" rx="4" />
-        </g>
+      <svg aria-hidden="true" width="38" height="32" viewBox="0 0 38 32">
+        <rect y="13.5" width="38" height="5" rx="2.5" fill="#a5b1b8" />
+        <rect x="5" y="0" width="9" height="32" rx="2.5" fill="#c4222b" />
+        <rect x="16" y="3" width="8" height="26" rx="2.5" fill="#f5b81f" />
+        <rect x="26" y="7" width="6" height="18" rx="2" fill="#fbfcfc" />
       </svg>
-      <span className="logo-text">PRchive</span>
+      <span className="logo__text">PRchive</span>
     </span>
   );
 }
