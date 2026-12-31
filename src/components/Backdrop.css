@@ -1,0 +1,45 @@
+.backdrop {
+  position: fixed;
+  inset: 0 0 0 236px;
+  z-index: 0;
+  container-type: inline-size;
+  overflow: hidden;
+  pointer-events: none;
+}
+.backdrop__layer {
+  position: absolute;
+  fill: none;
+  stroke: color-mix(in srgb, var(--line) 62%, var(--ground));
+  stroke-width: 1.4;
+}
+.backdrop__layer path {
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+/* One keeps to the right side and one to the left, sized from the space there
+   is. They move at different speeds, so sharing a column would cross them. */
+.backdrop__layer--back {
+  --size: min(680px, 58cqi);
+  right: -14cqi;
+  bottom: calc(var(--size) * -0.32);
+  width: var(--size);
+}
+.backdrop__layer--front {
+  --size: min(340px, 30cqi);
+  bottom: calc(var(--size) * -0.5);
+  left: 4cqi;
+  width: var(--size);
+}
+@media (max-width: 899px) {
+  .backdrop {
+    left: 0;
+  }
+  .backdrop__layer--back {
+    --size: 440px;
+    right: -180px;
+    bottom: -60px;
+  }
+  .backdrop__layer--front {
+    display: none;
+  }
+}

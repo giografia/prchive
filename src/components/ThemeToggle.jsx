@@ -1,21 +1,36 @@
 import { useState } from "react";
 import { KEYS, saveString } from "../storage.js";
-import "./ThemeToggle.css";
+import { transition } from "../utils/viewTransition";
+import Icon from "./Icon";
 
 export default function ThemeToggle() {
   const [theme, setTheme] = useState(
     () => document.documentElement.dataset.theme || "dark",
   );
+  const next = theme === "dark" ? "light" : "dark";
 
-  function toggle() {
-    const next = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
+  function toggle(e) {
+    const box = e.currentTarget.getBoundingClientRect();
+    const root = document.documentElement;
+    root.style.setProperty("--from-x", `${box.left + 24}px`);
+    root.style.setProperty("--from-y", `${box.top + box.height / 2}px`);
+    transition("theme", () => {
+      root.dataset.theme = next;
+      setTheme(next);
+    });
     saveString(KEYS.theme, next);
-    setTheme(next);
   }
   return (
-    <button type="button" className="theme-toggle" onClick={toggle}>
-      {theme === "dark" ? "Light mode" : "Dark mode"}
+    <button
+      type="button"
+      className="theme-toggle"
+      onClick={toggle}
+      aria-label={`Switch to ${next} mode`}
+    >
+      <Icon name={next === "light" ? "sun" : "moon"} />
+      <span className="theme-toggle__text">
+        {next === "light" ? "Light mode" : "Dark mode"}
+      </span>
     </button>
   );
 }

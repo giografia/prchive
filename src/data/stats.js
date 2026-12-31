@@ -1,4 +1,4 @@
-function isBetter(a, b) {
+export function isBetter(a, b) {
   return a.kg > b.kg || (a.kg === b.kg && a.reps > b.reps);
 }
 

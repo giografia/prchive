@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { formatClock } from "../data/restTimer";
+import { gsap, reducedMotion, useGSAP } from "../utils/motion";
 import "./RestBar.css";
 
 export default function RestBar({ startedAt, endsAt, onShift, onSkip }) {
   const [now, setNow] = useState(() => Date.now());
+  const barRef = useRef(null);
   const baseTitle = useRef(document.title);
 
   const remainingMs = endsAt - now;
@@ -32,7 +34,7 @@ export default function RestBar({ startedAt, endsAt, onShift, onSkip }) {
   //show the countdown in the browser tab title
   useEffect(() => {
     const base = baseTitle.current;
-    document.title = over ? `Rest over · ${base}` : `${clock} · ${base}`;
+    document.title = over ? `Rest over | ${base}` : `${clock} | ${base}`;
     return () => {
       document.title = base;
     };
@@ -65,8 +67,22 @@ export default function RestBar({ startedAt, endsAt, onShift, onSkip }) {
     };
   }, [over]);
 
+  useGSAP(
+    () => {
+      if (reducedMotion()) return;
+      gsap.from(barRef.current, {
+        yPercent: 140,
+        duration: 0.5,
+        ease: "expo.out",
+        clearProps: "transform",
+      });
+    },
+    { scope: barRef },
+  );
+
   return (
     <div
+      ref={barRef}
       className={"rest-bar" + (over ? " rest-bar--over" : "")}
       role="timer"
       aria-label={over ? "Rest is over" : "Rest timer"}
@@ -81,25 +97,21 @@ export default function RestBar({ startedAt, endsAt, onShift, onSkip }) {
           <>
             <button
               type="button"
-              className="rest-bar__btn"
+              className="rest-bar__btn btn btn--quiet"
               onClick={() => onShift(-15)}
             >
               −15s
             </button>
             <button
               type="button"
-              className="rest-bar__btn"
+              className="rest-bar__btn btn btn--quiet"
               onClick={() => onShift(15)}
             >
               +15s
             </button>
           </>
         )}
-        <button
-          type="button"
-          className="rest-bar__btn rest-bar__btn--main"
-          onClick={onSkip}
-        >
+        <button type="button" className="btn btn--slab" onClick={onSkip}>
           {over ? "Dismiss" : "Skip"}
         </button>
       </div>
@@ -108,7 +120,7 @@ export default function RestBar({ startedAt, endsAt, onShift, onSkip }) {
         <div className="rest-bar__track" aria-hidden="true">
           <div
             className="rest-bar__fill"
-            style={{ width: `${progress * 100}%` }}
+            style={{ transform: `scaleX(${1 - progress})` }}
           />
         </div>
       )}

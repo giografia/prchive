@@ -1,0 +1,99 @@
+/* one block per plate colour; anything can opt in with data-tone */
+[data-tone="red"] {
+  --plate: #c4222b;
+  --plate-edge: #94141c;
+  --plate-fg: #ffffff;
+}
+[data-tone="blue"] {
+  --plate: #1f55b5;
+  --plate-edge: #143d87;
+  --plate-fg: #ffffff;
+}
+[data-tone="yellow"] {
+  --plate: #f5b81f;
+  --plate-edge: #c68c05;
+  --plate-fg: #12181d;
+}
+[data-tone="green"] {
+  --plate: #1b7f47;
+  --plate-edge: #0f5c31;
+  --plate-fg: #ffffff;
+}
+[data-tone="white"] {
+  --plate: #fbfcfc;
+  --plate-edge: #b4bfc6;
+  --plate-fg: #12181d;
+}
+/* bodyweight exercises */
+[data-tone="iron"] {
+  --plate: #46535d;
+  --plate-edge: #6d7c87;
+  --plate-fg: #ffffff;
+}
+/* nothing logged yet */
+[data-tone="empty"] {
+  --plate: transparent;
+  --plate-edge: currentColor;
+  --plate-fg: currentColor;
+}
+
+.plate {
+  flex: none;
+  display: block;
+}
+
+.plate__body {
+  fill: var(--plate);
+  stroke: var(--plate-edge);
+  stroke-width: 2;
+}
+
+.plate__ring {
+  fill: none;
+  stroke: var(--plate-edge);
+  stroke-width: 2;
+}
+
+.plate[data-tone="empty"] {
+  opacity: 0.55;
+}
+.plate[data-tone="empty"] .plate__body {
+  stroke-width: 3;
+  stroke-dasharray: 9 6;
+}
+.plate[data-tone="empty"] .plate__ring {
+  display: none;
+}
+
+.plate__recess {
+  fill: color-mix(in srgb, var(--plate) 62%, var(--plate-edge));
+}
+.plate__hub {
+  fill: #c3ccd1;
+  stroke: #8b989f;
+  stroke-width: 2;
+}
+.plate__hole {
+  fill: none;
+  stroke: var(--plate-edge);
+  stroke-width: 3;
+}
+.plate--big .plate__hole {
+  fill: #171d22;
+  stroke: none;
+}
+
+.plate text {
+  fill: var(--plate-fg);
+  font-family: var(--font);
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -0.03em;
+  text-anchor: middle;
+}
+.plate--big .plate__body {
+  fill: color-mix(in srgb, var(--plate) 88%, #ffffff);
+}
+.plate--big text {
+  font-stretch: 125%;
+}
