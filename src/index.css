@@ -54,6 +54,7 @@
   --radius: 14px;
   --radius-control: 10px;
   --tabbar: 0px;
+  --topbar: 64px;
 }
 
 *,
@@ -277,6 +278,9 @@ p {
 [data-nav="page"] .rail {
   view-transition-name: rail;
 }
+[data-nav="page"] .topbar {
+  view-transition-name: topbar;
+}
 [data-nav="day"] .day,
 [data-nav="day"] .day-editor {
   view-transition-name: var(--day);
@@ -289,98 +293,99 @@ p {
   animation-duration: 0.45s;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
-::view-transition-group(rail) {
-  z-index: 2;
-}
-@media (max-width: 899px) {
-  [data-nav="page"] .rail__nav {
-    view-transition-name: tabbar;
+::view-transition-group(rail),
+::view-transition-group(topbar) {
+  @media (max-width: 899px) {
+    [data-nav="page"] .rail__nav {
+      view-transition-name: tabbar;
+    }
+    ::view-transition-group(tabbar) {
+      z-index: 3;
+    }
   }
-  ::view-transition-group(tabbar) {
-    z-index: 3;
+  /* pages have different heights: pin both to the top, never stretch them */
+  ::view-transition-old(page),
+  ::view-transition-new(page) {
+    height: auto;
   }
-}
-/* pages have different heights: pin both to the top, never stretch them */
-::view-transition-old(page),
-::view-transition-new(page) {
-  height: auto;
-}
-::view-transition-old(page) {
-  animation: page-out 0.18s ease-out both;
-}
-::view-transition-new(page) {
-  animation: page-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
-}
-@keyframes page-out {
-  to {
-    opacity: 0;
-    transform: translateX(calc(var(--nav-dir, 1) * -90px));
+  ::view-transition-old(page) {
+    animation: page-out 0.18s ease-out both;
   }
-}
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateX(calc(var(--nav-dir, 1) * 180px));
+  ::view-transition-new(page) {
+    animation: page-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
   }
-}
-/* rows change size: swap the contents quickly instead of stretching them */
-[data-nav="day"]::view-transition-old(*),
-[data-nav="day"]::view-transition-new(*) {
-  height: 100%;
-  object-fit: none;
-  object-position: left top;
-}
-[data-nav="day"]::view-transition-old(*) {
-  animation-duration: 0.09s;
-}
-[data-nav="day"]::view-transition-new(*) {
-  animation-duration: 0.22s;
-}
-::view-transition-old(day-panel):only-child {
-  animation: page-out 0.2s both;
-}
-::view-transition-new(day-panel):only-child {
-  animation: page-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
+  @keyframes page-out {
+    to {
+      opacity: 0;
+      transform: translateX(calc(var(--nav-dir, 1) * -90px));
+    }
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateX(calc(var(--nav-dir, 1) * 180px));
+    }
+  }
+  /* rows change size: swap the contents quickly instead of stretching them */
+  [data-nav="day"]::view-transition-old(*),
+  [data-nav="day"]::view-transition-new(*) {
+    height: 100%;
+    object-fit: none;
+    object-position: left top;
+  }
+  [data-nav="day"]::view-transition-old(*) {
+    animation-duration: 0.09s;
+  }
+  [data-nav="day"]::view-transition-new(*) {
+    animation-duration: 0.22s;
+  }
+  ::view-transition-old(day-panel):only-child {
+    animation: page-out 0.2s both;
+  }
+  ::view-transition-new(day-panel):only-child {
+    animation: page-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
 
-[data-nav="theme"]::view-transition-old(root) {
-  animation: none;
-}
-[data-nav="theme"]::view-transition-new(root) {
-  animation: theme-open 0.6s cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-@keyframes theme-open {
-  from {
-    clip-path: circle(0 at var(--from-x) var(--from-y));
+  [data-nav="theme"]::view-transition-old(root) {
+    animation: none;
   }
-  to {
-    clip-path: circle(150vmax at var(--from-x) var(--from-y));
+  [data-nav="theme"]::view-transition-new(root) {
+    animation: theme-open 0.6s cubic-bezier(0.4, 0, 0.2, 1) both;
   }
-}
+  @keyframes theme-open {
+    from {
+      clip-path: circle(0 at var(--from-x) var(--from-y));
+    }
+    to {
+      clip-path: circle(150vmax at var(--from-x) var(--from-y));
+    }
+  }
 
-@media (max-width: 899px) {
-  :root {
-    --tabbar: calc(64px + env(safe-area-inset-bottom));
+  @media (max-width: 899px) {
+    :root {
+      --tabbar: calc(64px + env(safe-area-inset-bottom));
+      --topbar: 84px;
+    }
+    .page-title {
+      font-size: 2rem;
+    }
+    .page-head {
+      margin-bottom: 16px;
+    }
   }
-  .page-title {
-    font-size: 2rem;
-  }
-  .page-head {
-    margin-bottom: 16px;
-  }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
+    }
   }
 }

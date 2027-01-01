@@ -1,0 +1,97 @@
+.user-menu {
+  position: relative;
+}
+.user-menu__button {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--bar-solid);
+  color: var(--bar-on-solid);
+  font-weight: 800;
+  font-stretch: 112%;
+}
+
+/* The panel always has its full size. Closed, it's clipped to nothing right
+   under the button, so opening it grows down and out from there. */
+.user-menu__panel {
+  --focus: #8db4ff;
+  position: absolute;
+  top: calc(100% + 16px);
+  right: 0;
+  display: grid;
+  gap: 2px;
+  width: 264px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--rail-2);
+  clip-path: inset(0 0 100% calc(100% - 44px) round 16px);
+  visibility: hidden;
+  transition:
+    clip-path 0.3s var(--ease),
+    visibility 0s 0.3s;
+}
+.user-menu[data-open="true"] .user-menu__panel {
+  clip-path: inset(0 0 0 0 round 16px);
+  visibility: visible;
+  transition: clip-path 0.45s var(--ease);
+}
+
+.user-menu__who {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0 12px;
+  color: #c3ccd1;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.user-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: #f1f4f5;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+}
+.user-menu__item:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.user-menu__error {
+  padding: 6px 12px;
+  color: #ff8d8d;
+  font-size: 0.875rem;
+}
+
+/* the lines slide in one after another while the panel opens */
+.user-menu__item,
+.user-menu__who {
+  opacity: 0;
+  translate: 16px 0;
+  transition:
+    opacity 0.15s,
+    translate 0 -12px,
+    background-color 0.15s;
+}
+.user-menu[data-open="true"] :is(.user-menu__item, .user-menu__who) {
+  opacity: 1;
+  translate: none;
+  transition:
+    opacity 0.3s 0.08s,
+    translate 0.45s 0.08s var(--ease),
+    background-color 0.15s;
+}
+.user-menu[data-open="true"] .user-menu__item:nth-child(n + 3) {
+  transition-delay: 0.13s, 0.13s, 0s;
+}

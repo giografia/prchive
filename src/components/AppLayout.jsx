@@ -10,8 +10,7 @@ import PageLink from "./PageLink";
 import RenewalPopup from "./RenewalPopup";
 import Icon from "./Icon";
 import Logo from "./Logo";
-import ThemeToggle from "./ThemeToggle";
-import UnitToggle from "./UnitToggle";
+import Topbar from "./Topbar";
 import "./AppLayout.css";
 
 const tabs = [
@@ -89,14 +88,13 @@ export default function AppLayout() {
             );
           })}
         </nav>
-        <div className="rail__tools">
-          <UnitToggle />
-          <ThemeToggle />
-        </div>
       </header>
-      <main className="main">
-        <Outlet />
-      </main>
+      <div className="column">
+        <Topbar />
+        <main className="main">
+          <Outlet />
+        </main>
+      </div>
       <ScrollRestoration />
       {popupOpen && reminder && (
         <RenewalPopup

@@ -3,6 +3,6 @@
   font-weight: 650;
 }
 .unit-toggle .rubber-segment__item:focus-visible {
-  outline: 3px solid #8db4ff;
+  outline: 3px solid var(--focus);
   outline-offset: 0;
 }

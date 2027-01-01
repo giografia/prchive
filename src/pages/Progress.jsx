@@ -234,6 +234,9 @@ export default function Progress() {
 
   return (
     <section className="progress" ref={pageRef}>
+      <header className="page-head">
+        <h1 className="page-title">Progress</h1>
+      </header>
       <div className="progress__layout">
         <nav className="progress__picker" aria-label="Choose exercise">
           {visible.map((g) => {
@@ -262,7 +265,7 @@ export default function Progress() {
         <div>
           <Record key={selected.linkId} tone={tone}>
             <div className="record__text">
-              <h1 className="record__name">{selected.name}</h1>
+              <h2 className="record__name">{selected.name}</h2>
               <p className="record__best">
                 Your record is <strong>{fmt(stats.pr)}</strong>, set on{" "}
                 {shortDate(stats.pr.date)}.

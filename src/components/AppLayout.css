@@ -115,61 +115,28 @@
   border-radius: inherit;
   background: #f1f4f5;
 }
-
-.rail__tools {
-  display: grid;
-  gap: 8px;
-  margin-top: auto;
+.column {
+  min-width: 0;
 }
-
-.theme-toggle {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--rail);
-  color: #c3ccd1;
-  font-weight: 600;
-}
-.theme-toggle:hover {
-  color: #ffffff;
-}
-
 .main {
   position: relative;
   overflow-x: clip;
   width: 100%;
   max-width: 1360px;
-  padding: 40px clamp(24px, 3.5vw, 56px) 64px;
+  padding: 0 clamp(24px, 3.5vw, 56px) 64px;
 }
 
-/* phones: logo and settings on top, navigation under the thumb */
+/* phones: the top bar has the logo, the rail only leaves its navigation,
+   which goes under the thumb */
 @media (max-width: 899px) {
   .shell {
     display: block;
   }
   .rail {
-    position: relative;
-    flex-direction: row;
-    align-items: center;
-    height: auto;
-    padding: 8px 12px 8px 16px;
+    display: contents;
   }
-  .rail__tools {
-    display: flex;
-    gap: 4px;
-    margin: 0 0 0 auto;
-  }
-  .theme-toggle {
-    width: 44px;
-    min-height: 44px;
-    padding: 0;
-    justify-content: center;
-  }
-  .theme-toggle__text {
+  .rail::before,
+  .rail__logo {
     display: none;
   }
   .rail > .rail__nav {
@@ -180,6 +147,7 @@
     gap: 2px;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     background: var(--rail);
+    color: #f1f4f5;
   }
   .rail__tab {
     flex-direction: column;

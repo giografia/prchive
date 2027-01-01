@@ -6,6 +6,7 @@ import Progress from "./pages/Progress";
 import Subscription from "./pages/Subscription";
 import NotFound from "./pages/NotFound";
 import DayDetails from "./components/DayDetails";
+import Account from "./pages/Account";
 
 export const router = createBrowserRouter([
   {
@@ -22,6 +23,7 @@ export const router = createBrowserRouter([
       { path: "progress", Component: Progress },
       { path: "progress/:exerciseId", Component: Progress },
       { path: "subscription", Component: Subscription },
+      { path: "account", Component: Account },
       { path: "*", Component: NotFound },
     ],
   },

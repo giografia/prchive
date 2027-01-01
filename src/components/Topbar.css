@@ -1,0 +1,74 @@
+.topbar {
+  --bar-item: #2a343b;
+  --bar-text: #f1f4f5;
+  --bar-solid: #f1f4f5;
+  --bar-on-solid: #12181d;
+  --rail-2: #2a343b;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: var(--topbar);
+  color: var(--bar-text);
+}
+.topbar__logo {
+  display: none;
+  margin-right: auto;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--bar-item);
+  color: inherit;
+}
+
+/* The bar itself is empty and see-through. Each page's own header slides
+   under it, so title and buttons share one row, and it fades out whatever
+   scrolls past below. */
+@media (min-width: 900px) {
+  .topbar {
+    --bar-item: var(--panel);
+    --bar-text: var(--text);
+    --bar-solid: var(--solid);
+    --bar-on-solid: var(--on-solid);
+    max-width: 1360px;
+    margin-bottom: calc(-1 * var(--topbar));
+    padding: 0 clamp(24px, 3.5vw, 56px);
+    pointer-events: none;
+  }
+  .topbar > * {
+    pointer-events: auto;
+  }
+  .main > section > .page-head {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    justify-content: flex-start;
+    gap: 20px;
+    height: var(--topbar);
+    margin-bottom: 12px;
+    background: linear-gradient(var(--ground) 72%, transparent);
+  }
+}
+
+@media (max-width: 899px) {
+  .topbar {
+    --focus: #8db4ff;
+    gap: 4px;
+    padding: 0 12px 0 16px;
+    background: var(--rail) url("../assets/rubber.svg");
+  }
+  .topbar__logo {
+    display: block;
+  }
+}

@@ -136,7 +136,7 @@
 /* one day opened */
 .split__panel {
   position: sticky;
-  top: 24px;
+  top: calc(var(--topbar) + 12px);
 }
 .day-details {
   padding: 24px;

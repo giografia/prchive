@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import { reducedMotion } from "./motion";
 
-const SECTIONS = ["split", "log", "progress", "subscription"];
+const SECTIONS = ["split", "log", "progress", "subscription", "account"];
 const sectionOf = (path) =>
   SECTIONS.indexOf(path.split(/[/?]/).filter(Boolean)[0] ?? "split");
 

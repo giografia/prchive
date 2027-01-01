@@ -1,0 +1,28 @@
+.account {
+  display: grid;
+  place-content: center;
+  grid-template-columns: minmax(0, 440px);
+  min-height: calc(100dvh - 64px);
+}
+.account__card {
+  padding: 32px;
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.account__form {
+  display: grid;
+  gap: 16px;
+}
+.account__error {
+  color: var(--danger);
+}
+
+@media (max-width: 899px) {
+  .account {
+    place-content: start center;
+    min-height: 0;
+  }
+  .account__card {
+    padding: 20px;
+  }
+}

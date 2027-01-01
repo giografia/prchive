@@ -14,10 +14,10 @@ export default function UnitToggle() {
       size="lg"
       radius={10}
       inset={4}
-      trackColor="var(--rail-2)"
-      thumbColor="#f1f4f5"
-      textColor="#f1f4f5"
-      activeTextColor="#12181d"
+      trackColor="var(--bar-item)"
+      thumbColor="var(--bar-solid)"
+      textColor="var(--bar-text)"
+      activeTextColor="var(--bar-on-solid)"
     />
   );
 }

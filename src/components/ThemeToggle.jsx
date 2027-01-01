@@ -28,9 +28,6 @@ export default function ThemeToggle() {
       aria-label={`Switch to ${next} mode`}
     >
       <Icon name={next === "light" ? "sun" : "moon"} />
-      <span className="theme-toggle__text">
-        {next === "light" ? "Light mode" : "Dark mode"}
-      </span>
     </button>
   );
 }
